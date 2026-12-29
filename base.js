@@ -152,10 +152,13 @@ async function backup() { baixar(`${CFG.id}-backup-${hoje()}.json`, JSON.stringi
 const validar = o => o && typeof o === 'object' && (!o.app || o.app === CFG.id) && CFG.colecoes.some(c => Array.isArray(o[c])) && CFG.colecoes.every(c => !o[c] || (Array.isArray(o[c]) && o[c].every(x => x && /^[\w-]+$/.test(x.id))));
 function importar(o) {
   if (!validar(o)) return alert(`Este arquivo não é um backup do app ${CFG.nome}.`);
-  const juntar = !confirm('OK = substituir tudo pelo arquivo.\nCancelar = juntar com o que já existe.');
-  if (juntar) { if (!confirm('Juntar o arquivo com os dados atuais?')) return; CFG.colecoes.forEach(c => { const ids = new Set(db[c].map(x => x.id)); db[c].push(...(o[c] || []).filter(x => !ids.has(x.id))); }); db.cfg = { ...o.cfg, ...db.cfg }; }
-  else db = Object.assign(blank(), o);
-  commit(); toast('Dados importados');
+  const aplicar = modo => {
+    if (modo === 'juntar') { CFG.colecoes.forEach(c => { const ids = new Set(db[c].map(x => x.id)); db[c].push(...(o[c] || []).filter(x => !ids.has(x.id))); }); db.cfg = { ...o.cfg, ...db.cfg }; }
+    else db = Object.assign(blank(), o);
+    commit(); toast('Dados importados');
+  };
+  if (CFG.colecoes.every(c => !db[c].length)) return aplicar('trocar');
+  form('Como importar?', [{ k: 'm', t: 'Já existem dados neste app', tipo: 'select', op: [['juntar', 'Juntar com o que já tenho'], ['trocar', 'Apagar o atual e usar o arquivo']] }], {}, v => { setTimeout(() => aplicar(v.m)); });
 }
 async function importarArquivo(file) {
   let o; try { o = JSON.parse(await file.text()); } catch (e) { return alert('Arquivo inválido.'); }
