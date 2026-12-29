@@ -1,0 +1,146 @@
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const AREAS = ['Pessoal', 'Trabalho', 'Faculdade', 'Concurso', 'Treino', 'Casa', 'Saúde'];
+let dia = hoje(), filtro = 'abertas', busca = '', mes = hoje().slice(0, 7), foco = { fim: 0, rest: 25 * 60, min: 25, t: null };
+const agora = () => new Date().toTimeString().slice(0, 5);
+const dow = d => data(d).getDay();
+const valeRot = (r, d) => (r.dias || []).includes(dow(d)) && (!r.de || d >= r.de) && (!r.ate || d <= r.ate);
+/* linha do tempo do dia: rotina fixa + compromissos */
+const linhaDoDia = d => [...db.rotina.filter(r => valeRot(r, d)).map(r => ({ ...r, rot: true })), ...db.compromissos.filter(c => c.data === d)].sort((a, b) => (a.hora || '00:00').localeCompare(b.hora || '00:00'));
+const ordem = (a, b) => (a.feita ? 1 : 0) - (b.feita ? 1 : 0) || (a.data || '9999').localeCompare(b.data || '9999') || (a.pri || 2) - (b.pri || 2);
+function concluir(t) {
+  t.feita = t.feita ? '' : hoje();
+  /* tarefa que repete: cria a próxima uma única vez */
+  if (t.feita && t.repete && !t.gerou) {
+    let prox = t.data || hoje();
+    do prox = t.repete === 'dia' ? addDias(prox, 1) : t.repete === 'semana' ? addDias(prox, 7) : addMeses(prox, 1); while (prox <= hoje());
+    t.gerou = true; db.tarefas.push({ ...t, subs: (t.subs || '').replace(/^\s*x /gim, ''), id: uid(), data: prox, feita: '', gerou: false });
+  }
+  commit();
+}
+const sequencia = h => { let n = 0, d = hoje(); if (!h.feitos?.includes(d)) d = addDias(d, -1); for (let i = 0; i < 1000; i++, d = addDias(d, -1)) { if (!(h.dias?.length ? h.dias : [0, 1, 2, 3, 4, 5, 6]).includes(dow(d))) continue; if (!h.feitos?.includes(d)) break; n++; } return n; };
+const taxa = h => { const l = [...Array(30)].map((_, i) => addDias(hoje(), -i)).filter(d => !h.dias?.length || h.dias.includes(dow(d))); return l.length ? Math.round(l.filter(d => h.feitos?.includes(d)).length / l.length * 100) : 0; };
+const habitosDe = d => db.habitos.filter(h => !h.dias?.length || h.dias.includes(dow(d)));
+const marcar = (h, d) => { h.feitos = h.feitos || []; h.feitos = h.feitos.includes(d) ? h.feitos.filter(x => x !== d) : [...h.feitos, d]; commit(); };
+
+/* ---------- formulários ---------- */
+const CT = [{ k: 'titulo', t: 'O que fazer', req: true }, { k: 'data', t: 'Prazo', tipo: 'date' }, { k: 'area', t: 'Área', tipo: 'select', op: AREAS }, { k: 'pri', t: 'Prioridade', tipo: 'select', op: [['1', 'Alta'], ['2', 'Normal'], ['3', 'Baixa']], v: '2' }, { k: 'repete', t: 'Repetir', tipo: 'select', op: [['', 'Não'], ['dia', 'Todo dia'], ['semana', 'Toda semana'], ['mes', 'Todo mês']] }, { k: 'subs', t: 'Subtarefas (uma por linha; comece com x para marcar feita)', tipo: 'area' }, { k: 'obs', t: 'Anotações', tipo: 'area' }];
+const subs = t => { const l = (t.subs || '').split('\n').filter(s => s.trim()); return l.length ? ` · ${l.filter(s => /^x /i.test(s.trim())).length}/${l.length} subtarefas` : ''; };
+const tarefa = (i, p) => editar('tarefas', 'tarefa', CT, i, { data: dia, area: 'Pessoal', ...p });
+const CC = [{ k: 'titulo', t: 'Compromisso', req: true }, { k: 'data', t: 'Data', tipo: 'date', req: true }, { k: 'hora', t: 'Início', tipo: 'time' }, { k: 'fim', t: 'Fim', tipo: 'time' }, { k: 'local', t: 'Local' }];
+const compromisso = i => editar('compromissos', 'compromisso', CC, i, { data: dia });
+const CR = [{ k: 'titulo', t: 'Atividade', req: true }, { k: 'dias', t: 'Dias da semana', tipo: 'days' }, { k: 'hora', t: 'Início', tipo: 'time', req: true }, { k: 'fim', t: 'Fim', tipo: 'time' }, { k: 'de', t: 'Vale a partir de (opcional)', tipo: 'date' }, { k: 'ate', t: 'Vale até (opcional)', tipo: 'date' }];
+const rotina = i => editar('rotina', 'bloco da rotina', CR, i, { dias: [1, 2, 3, 4, 5] });
+const habito = i => editar('habitos', 'hábito', [{ k: 'titulo', t: 'Hábito', req: true }, { k: 'dias', t: 'Dias (nenhum marcado = todos)', tipo: 'days' }], i, { feitos: [] });
+const contagem = i => editar('datas', 'data importante', [{ k: 'titulo', t: 'Nome', req: true }, { k: 'data', t: 'Data', tipo: 'date', req: true }], i);
+const nota = i => editar('notas', 'anotação', [{ k: 'titulo', t: 'Título', req: true }, { k: 'texto', t: 'Texto', tipo: 'area' }], i, { data: hoje() });
+const atalho = i => editar('atalhos', 'atalho', [{ k: 'titulo', t: 'Nome', req: true }, { k: 'url', t: 'Endereço (https://…)', req: true }], i);
+
+/* ---------- foco ---------- */
+const mmss = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+const restam = () => foco.fim ? Math.max(0, Math.round((foco.fim - Date.now()) / 1000)) : foco.rest;
+function tic() {
+  const el = $('#crono'); if (el) el.textContent = mmss(restam());
+  if (foco.fim && !restam()) {
+    foco.fim = 0; foco.rest = foco.min * 60; clearInterval(foco.t);
+    navigator.vibrate?.([300, 100, 300]);
+    if (!locked) { registraFoco(); toast('Tempo de foco concluído!'); }
+  }
+}
+/* o fim do foco fica guardado: se o app bloquear, o tempo é registrado ao entrar de novo */
+const PEND = 'rf_meudia_foco';
+function registraFoco() {
+  const p = ler(PEND); if (!p || p.fim > Date.now()) return;
+  localStorage.removeItem(PEND); db.focos.push({ id: uid(), data: iso(new Date(p.fim)), min: p.min }); commit();
+}
+const iniciarFoco = () => { if (foco.fim) { foco.rest = restam(); foco.fim = 0; clearInterval(foco.t); localStorage.removeItem(PEND); } else { foco.fim = Date.now() + foco.rest * 1000; localStorage.setItem(PEND, JSON.stringify({ fim: foco.fim, min: foco.min })); clearInterval(foco.t); foco.t = setInterval(tic, 500); } render(); };
+const tempo = m => { localStorage.removeItem(PEND); clearInterval(foco.t); foco = { fim: 0, rest: m * 60, min: m, t: null }; render(); };
+
+/* ---------- telas ---------- */
+const linhaTarefa = t => `<div class="row"><input type="checkbox" data-tar="${t.id}" ${t.feita ? 'checked' : ''} aria-label="Concluir ${esc(t.titulo)}">${bt(`<span class="t">${t.feita ? '<s>' : ''}${esc(t.titulo)}${t.feita ? '</s>' : ''}<div class="small ${!t.feita && t.data && t.data < hoje() ? 'red' : ''}">${t.area || ''}${t.data ? ' · ' + br(t.data) + ' (' + quando(t.data) + ')' : ''}${t.pri === '1' ? ' · prioridade alta' : ''}${subs(t)}</div></span>`, () => tarefa(t), 'row')}</div>`;
+const linhaHab = (h, d) => `<div class="row"><input type="checkbox" data-hab="${h.id}" data-d="${d}" ${h.feitos?.includes(d) ? 'checked' : ''} aria-label="${esc(h.titulo)}">${bt(`<span class="t">${esc(h.titulo)}</span><span class="r small">${sequencia(h)} 🔥</span>`, () => habito(h), 'row')}</div>`;
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.tar) concluir(db.tarefas.find(x => x.id === t.dataset.tar));
+  else if (t.dataset.hab) marcar(db.habitos.find(x => x.id === t.dataset.hab), t.dataset.d);
+  else if (t.id === 'irdia' && t.value) { dia = t.value; mes = dia.slice(0, 7); render(); }
+  else if (t.id === 'busca') { busca = t.value; t.blur(); render(); }
+});
+const horario = (x, d) => { const h = x.hora ? x.hora + (x.fim ? '–' + x.fim : '') : 'dia todo'; const noAr = d === hoje() && x.hora && x.hora <= agora() && (x.fim || x.hora) > agora(); return linha(`${noAr ? '<span class="tag ok">agora</span> ' : ''}${esc(x.titulo)}<div class="small">${h}${x.local ? ' · ' + esc(x.local) : ''}</div>`, x.rot ? '' : '✏️', () => x.rot ? rotina(db.rotina.find(r => r.id === x.id)) : compromisso(db.compromissos.find(c => c.id === x.id))); };
+
+function vHoje() {
+  const d = hoje(); dia = d;
+  const l = linhaDoDia(d), atualB = l.find(x => x.hora && x.hora <= agora() && (x.fim || x.hora) > agora()), prox = l.find(x => x.hora > agora());
+  const tar = db.tarefas.filter(t => (!t.feita && (!t.data || t.data <= d)) || t.feita === d).sort(ordem);
+  const hab = habitosDe(d), feitos = tar.filter(t => t.feita).length + hab.filter(h => h.feitos?.includes(d)).length, total = tar.length + hab.length;
+  const copos = db.cfg['agua_' + d] || 0, meta = db.cfg.metaAgua || 8;
+  const datas = db.datas.filter(x => x.data >= d).sort((a, b) => a.data.localeCompare(b.data)).slice(0, 4);
+  const h = new Date().getHours();
+  const vazioTotal = !db.rotina.length && !db.tarefas.length && !db.habitos.length;
+  return `<div class="hero">${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'} · ${DIAS[dow(d)]}, ${br(d)}<big>${atualB ? esc(atualB.titulo) : prox ? prox.hora + ' · ' + esc(prox.titulo) : 'Tempo livre'}</big><div class="small">${atualB ? 'Agora' + (atualB.fim ? ', até ' + atualB.fim : '') + (prox ? ' · depois: ' + esc(prox.titulo) + ' às ' + prox.hora : '') : prox ? 'Próximo compromisso' : 'Nada mais marcado hoje'}</div><div class="bar"><i style="width:${total ? feitos / total * 100 : 0}%"></i></div><div class="small">${feitos} de ${total} tarefas e hábitos feitos</div></div>`
+    + (vazioTotal ? caixa('Comece por aqui', vazio('Importe o arquivo com a sua rotina (enviado junto com o app) ou cadastre os blocos em Agenda.') + `<div class="acts">${bt('Importar minha rotina', () => { picking = Date.now(); $('#arq').click(); }, 'pri')}</div>`) : '')
+    + `<div class="acts" style="margin-bottom:12px">${bt('+ Tarefa', () => tarefa(), 'pri')}${bt('+ Compromisso', () => compromisso())}${bt('+ Anotação', () => nota())}</div><div class="grid">`
+    + caixa('Meu horário', l.length ? l.map(x => horario(x, d)).join('') : vazio('Dia livre.'))
+    + caixa('Tarefas de hoje', tar.length ? tar.map(linhaTarefa).join('') : vazio('Nada pendente. 🎉'))
+    + caixa('Hábitos', hab.length ? hab.map(x => linhaHab(x, d)).join('') : vazio('Crie hábitos na aba Hábitos.'))
+    + caixa('Água', `<div>${copos} de ${meta} copos</div><div class="bar"><i style="width:${Math.min(100, copos / meta * 100)}%"></i></div><div class="acts">${bt('− 1', () => { db.cfg['agua_' + d] = Math.max(0, copos - 1); commit(); })}${bt('+ 1 copo', () => { db.cfg['agua_' + d] = copos + 1; commit(); }, 'pri')}${bt('Meta', () => form('Meta de água', [{ k: 'metaAgua', t: 'Copos por dia', tipo: 'number', req: true }], { metaAgua: meta }, o => { db.cfg.metaAgua = o.metaAgua || 8; }))}</div>`)
+    + caixa('Contagem regressiva', (datas.length ? datas.map(x => linha(`${esc(x.titulo)}<div class="small">${br(x.data)}</div>`, dias(d, x.data) + ' dias', () => contagem(x))).join('') : vazio('Adicione provas e prazos.')) + `<div class="acts">${bt('+ Data', () => contagem())}</div>`)
+    + caixa('Meus apps', `<div class="acts">${db.atalhos.map(a => /^https:\/\//.test(a.url) ? `<a href="${esc(a.url)}" target="_blank" rel="noopener" style="flex:1"><button type="button" style="width:100%">${esc(a.titulo)}</button></a>` : '').join('')}</div><div class="acts">${bt('+ Atalho', () => atalho())}${db.atalhos.length ? bt('Editar', () => form('Editar atalho', [{ k: 'id', t: 'Qual', tipo: 'select', op: db.atalhos.map(a => [a.id, a.titulo]) }], {}, o => { setTimeout(() => atalho(db.atalhos.find(a => a.id === o.id))); })) : ''}</div>`) + '</div>';
+}
+function calendario() {
+  const ini = mes + '-01', vaz = dow(ini), n = new Date(+mes.slice(0, 4), +mes.slice(5), 0).getDate();
+  const cel = [...Array(vaz)].map(() => '<span></span>').concat([...Array(n)].map((_, i) => { const d = mes + '-' + String(i + 1).padStart(2, '0'), q = db.compromissos.filter(c => c.data === d).length + db.tarefas.filter(t => !t.feita && t.data === d).length + db.datas.filter(x => x.data === d).length; return bt(`${i + 1}<br><small>${q ? '●'.repeat(Math.min(3, q)) : '&nbsp;'}</small>`, () => { dia = d; render(); }, d === dia ? 'pri dia' : 'dia'); }));
+  return caixa(data(ini).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), `<div class="cal">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<b>${x}</b>`).join('')}${cel.join('')}</div><div class="acts">${bt('‹ Mês', () => { mes = addMeses(ini, -1).slice(0, 7); render(); })}${bt('Mês ›', () => { mes = addMeses(ini, 1).slice(0, 7); render(); })}</div>`);
+}
+function vAgenda() {
+  const ini = addDias(dia, -dow(dia));
+  return `<div class="acts" style="margin-bottom:8px">${bt('‹ Semana', () => { dia = addDias(dia, -7); render(); })}${bt('Hoje', () => { dia = hoje(); mes = dia.slice(0, 7); render(); })}${bt('Semana ›', () => { dia = addDias(dia, 7); render(); })}</div><input type="date" id="irdia" value="${dia}" aria-label="Ir para a data">`
+    + `<div class="chips" style="margin-top:8px">${[...Array(7)].map((_, i) => { const d = addDias(ini, i), n = db.compromissos.filter(c => c.data === d).length + db.tarefas.filter(t => !t.feita && t.data === d).length; return bt(`${DIAS[i].slice(0, 3)} ${d.slice(8)}${n ? ' •' + n : ''}`, () => { dia = d; render(); }, d === dia ? 'on' : ''); }).join('')}</div><div class="grid">` + calendario()
+    + caixa(`${DIAS[dow(dia)]}, ${br(dia)}`, (linhaDoDia(dia).map(x => horario(x, dia)).join('') || vazio('Nada marcado.')) + db.tarefas.filter(t => t.data === dia).sort(ordem).map(linhaTarefa).join('') + `<div class="acts">${bt('+ Compromisso', () => compromisso(), 'pri')}${bt('+ Tarefa', () => tarefa())}</div>`)
+    + caixa('Rotina fixa', (db.rotina.length ? [...db.rotina].sort((a, b) => a.hora.localeCompare(b.hora)).map(r => linha(`${esc(r.titulo)}<div class="small">${(r.dias || []).map(i => DIAS[i].slice(0, 3)).join(', ')} · ${r.hora}${r.fim ? '–' + r.fim : ''}${r.de ? ' · desde ' + br(r.de) : ''}${r.ate ? ' · até ' + br(r.ate) : ''}</div>`, '✏️', () => rotina(r))).join('') : vazio('Nenhum bloco ainda.')) + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}</div>`)
+    + caixa('Calendário da Samsung', vazio('Gera um arquivo com compromissos, tarefas e rotina, com alarmes. Abra o arquivo com o Calendário. Importar de novo pode duplicar.') + `<div class="acts">${bt('📅 Compromissos e prazos', () => exportar(false), 'pri')}${bt('Rotina semanal', () => exportar(true))}</div>`) + '</div>';
+}
+function exportar(rot) {
+  const h = hoje();
+  const ev = rot ? db.rotina.filter(r => r.dias?.length && (!r.ate || r.ate >= h)).map(r => { let d = r.de && r.de > h ? r.de : h; while (!r.dias.includes(dow(d))) d = addDias(d, 1); return { id: r.id, titulo: r.titulo, data: d, hora: r.hora, fim: r.fim, semanal: r.dias, ate: r.ate, aviso: 15 }; })
+    : [...db.compromissos.filter(c => c.data >= h), ...db.tarefas.filter(t => !t.feita && t.data >= h).map(t => ({ id: t.id, titulo: 'Tarefa: ' + t.titulo, data: t.data })), ...db.datas.filter(x => x.data >= h)];
+  if (!ev.length) return alert('Não há nada futuro para exportar.');
+  baixar(rot ? 'meudia-rotina.ics' : 'meudia-agenda.ics', ics(ev), 'text/calendar');
+}
+function vTarefas() {
+  const f = { abertas: t => !t.feita, feitas: t => t.feita, semana: t => !t.feita && t.data && t.data <= addDias(hoje(), 7) }[filtro] || (t => !t.feita && t.area === filtro);
+  const l = db.tarefas.filter(f).filter(t => (t.titulo + ' ' + (t.obs || '')).toLowerCase().includes(busca.toLowerCase())).sort(ordem);
+  const atras = db.tarefas.filter(t => !t.feita && t.data && t.data < hoje());
+  return `<div class="acts" style="margin-bottom:8px">${bt('+ Tarefa', () => tarefa(null, { data: '' }), 'pri')}</div><input id="busca" type="search" placeholder="Buscar e apertar Enter" value="${esc(busca)}" aria-label="Buscar tarefa" style="margin-bottom:8px">${atras.length ? `<div class="acts" style="margin:0 0 8px">${bt(`Passar ${atras.length} atrasada(s) para hoje`, () => { atras.forEach(t => t.data = hoje()); commit(); })}</div>` : ''}<div class="chips">${['abertas', 'semana', ...AREAS, 'feitas'].map(x => bt(x === 'abertas' ? 'Todas abertas' : x === 'semana' ? 'Próximos 7 dias' : x === 'feitas' ? 'Feitas' : x, () => { filtro = x; render(); }, filtro === x ? 'on' : '')).join('')}</div>`
+    + caixa('', l.length ? l.map(linhaTarefa).join('') : vazio('Nenhuma tarefa aqui.'))
+    + (filtro === 'feitas' && l.length ? `<div class="acts">${bt('Apagar feitas há mais de 30 dias', () => { if (confirm('Apagar as tarefas concluídas há mais de 30 dias?')) { db.tarefas = db.tarefas.filter(t => !t.feita || t.feita >= addDias(hoje(), -30)); commit(); } }, 'bad')}</div>` : '');
+}
+function vHabitos() {
+  const ult = [...Array(7)].map((_, i) => addDias(hoje(), i - 6));
+  return `<div class="acts" style="margin-bottom:12px">${bt('+ Hábito', () => habito(), 'pri')}</div>` + (db.habitos.length ? db.habitos.map(h => caixa(esc(h.titulo), `<div class="small">Sequência: ${sequencia(h)} 🔥 · ${taxa(h)}% nos últimos 30 dias</div><div class="chips">${ult.map(d => bt(`${DIAS[dow(d)].slice(0, 3)}<br>${h.feitos?.includes(d) ? '✅' : '⬜'}`, () => marcar(h, d))).join('')}</div><div class="acts">${bt('Editar', () => habito(h))}</div>`)).join('') : caixa('', vazio('Ex.: estudar 1 hora, treinar, ler, dormir cedo.')));
+}
+function vFoco() {
+  const ult = [...Array(7)].map((_, i) => addDias(hoje(), i - 6));
+  return `<div class="hero" style="text-align:center">Foco para estudar<big id="crono" style="font-size:56px">${mmss(restam())}</big><div class="small">Se o app bloquear, o tempo é registrado quando você entrar de novo.</div></div><div class="acts">${[15, 25, 50].map(m => bt(m + ' min', () => tempo(m), foco.min === m ? 'pri' : '')).join('')}</div><div class="acts" style="margin-bottom:12px">${bt(foco.fim ? 'Pausar' : 'Começar', iniciarFoco, 'pri')}${bt('Zerar', () => tempo(foco.min))}</div>`
+    + caixa('Minutos de foco nos últimos 7 dias', grafico(ult.map(d => [DIAS[dow(d)].slice(0, 3), db.focos.filter(f => f.data === d).reduce((a, f) => a + f.min, 0)]), n => n))
+    + `<div class="acts">${bt('Registrar estudo feito fora do cronômetro', () => form('Registrar foco', [{ k: 'min', t: 'Minutos', tipo: 'number', req: true }, { k: 'data', t: 'Data', tipo: 'date', req: true }], { data: hoje() }, o => { if (o.min > 0) db.focos.push({ id: uid(), ...o }); }))}</div>`;
+}
+const CF = [{ k: 'titulo', t: 'Matéria', req: true }, { k: 'faltas', t: 'Faltas', tipo: 'number', v: 0 }, { k: 'limite', t: 'Máximo de faltas permitido', tipo: 'number' }, { k: 'notas', t: 'Notas (separe com ;)' }, { k: 'media', t: 'Média para passar', tipo: 'number' }];
+const materia = i => editar('materias', 'matéria', CF, i);
+const mediaNotas = m => { const l = String(m.notas || '').split(';').filter(x => x.trim()).map(num); return l.length ? dec(l.reduce((a, b) => a + b, 0) / l.length, 2) : ''; };
+function faculdade() {
+  return caixa('Faculdade', (db.materias.map(m => { const md = mediaNotas(m); return `<div class="row">${bt(`<span class="t">${esc(m.titulo)}<div class="small ${+m.limite && +m.faltas >= m.limite * .75 ? 'red' : ''}">Faltas: ${+m.faltas || 0}${+m.limite ? ' de ' + m.limite : ''}${md !== '' ? ' · média ' + md + (+m.media ? (num(md) >= m.media ? ' ✔' : ' (mínimo ' + m.media + ')') : '') : ''}</div></span>`, () => materia(m), 'row')}${bt('+1 falta', () => { m.faltas = (+m.faltas || 0) + 1; commit(); })}</div>`; }).join('') || vazio('Cadastre as matérias quando as aulas voltarem.')) + `<div class="acts">${bt('+ Matéria', () => materia(), 'pri')}</div>`);
+}
+function resumo() {
+  const ini = addDias(hoje(), -6);
+  return caixa('Meus últimos 7 dias', linha('Tarefas concluídas', db.tarefas.filter(t => t.feita >= ini && t.feita).length) + linha('Minutos de foco', db.focos.filter(f => f.data >= ini).reduce((a, f) => a + f.min, 0)) + linha('Hábitos marcados', db.habitos.reduce((a, h) => a + (h.feitos || []).filter(d => d >= ini).length, 0)));
+}
+function vMais() {
+  return '<div class="grid">' + faculdade() + resumo() + caixa('Anotações', (db.notas.length ? [...db.notas].reverse().map(n => linha(`${esc(n.titulo)}<div class="small">${esc((n.texto || '').slice(0, 90))}</div>`, '✏️', () => nota(n))).join('') : vazio('Nenhuma anotação.')) + `<div class="acts">${bt('+ Anotação', () => nota())}</div>`)
+    + caixa('Ajuda', `<details><summary>Como usar</summary><p>“Hoje” mostra o horário, as tarefas e os hábitos do dia. Em “Agenda” você muda a rotina. Toque em qualquer item para editar ou excluir.</p></details><details><summary>Avisos no celular</summary><p>O app não avisa fechado. Na Agenda, exporte para o Calendário da Samsung, que toca os alarmes.</p></details><details><summary>Seus dados</summary><p>Ficam cifrados com sua senha. Faça backup todo mês.</p></details>`)
+    + vAjustesBase() + '</div>';
+}
+function limpar() { dia = hoje(); setTimeout(registraFoco); Object.keys(db.cfg).filter(k => k.startsWith('agua_') && k.slice(5) < addDias(hoje(), -60)).forEach(k => delete db.cfg[k]); }
+/* atualiza o "agora" a cada minuto */
+setInterval(() => { if (!locked && tab === 'hoje' && !$('#dlg').open) render(); }, 60000);
+iniciar({ id: 'meudia', nome: 'Meu Dia', logo: '☀️', colecoes: ['rotina', 'compromissos', 'tarefas', 'habitos', 'datas', 'notas', 'focos', 'atalhos', 'materias'], aoAbrir: limpar,
+  telas: [{ id: 'hoje', nome: 'Hoje', icone: '☀️', titulo: 'Meu Dia', ver: vHoje }, { id: 'agenda', nome: 'Agenda', icone: '🗓️', ver: vAgenda }, { id: 'tarefas', nome: 'Tarefas', icone: '✅', ver: vTarefas }, { id: 'habitos', nome: 'Hábitos', icone: '🔥', ver: vHabitos }, { id: 'foco', nome: 'Foco', icone: '⏱️', ver: vFoco }, { id: 'mais', nome: 'Mais', icone: '⚙️', ver: vMais }] });
