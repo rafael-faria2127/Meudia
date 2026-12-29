@@ -81,11 +81,13 @@
   function entrar() {
     if (!app) { carregar(); return alert('Sem conexão com o login. Verifique a internet e tente de novo.'); }
     picking = Date.now();
-    app.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => { picking = 0; if (!/popup-closed|cancelled-popup/.test(e.code || '')) alert('Não foi possível entrar (' + (e.code || e.message) + ').'); });
+    app.auth().signInWithPopup((()=>{const g=new firebase.auth.GoogleAuthProvider();g.setCustomParameters({prompt:'select_account'});return g})()).catch(e => { picking = 0; if (!/popup-closed|cancelled-popup/.test(e.code || '')) alert('Não foi possível entrar (' + (e.code || e.message) + ').'); });
   }
+/* ajuda quando a conta Google não aparece (comum em app instalado pelo Samsung Internet) */
+function ajudaLogin(){return /Android/.test(navigator.userAgent)?'<details style="margin-top:10px;font-size:14px;text-align:left"><summary>Sua conta Google não aparece?</summary><p>1. Abra o Chrome, entre em gmail.com e ative a sua conta do celular.</p><p>2. Abra este app no Chrome e toque em Entrar com Google.</p><p>3. Se funcionar, instale o app pelo Chrome.</p><p><a style="color:inherit;text-decoration:underline" href="intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end">Abrir no Chrome</a></p></details>':''}
   window.nuvemCaixa = () => !location.protocol.startsWith('http') ? vazio('O login Google funciona no endereço publicado, não na prévia.')
     : user ? vazio(esc(user.email) + '<br>' + esc(msg || 'Sincronizando…')) + `<div class="acts">${bt('Sincronizar agora', () => agendar(0))}${bt('Sair da conta', () => { if (confirm('Sair? Os dados continuam neste aparelho.')) app.auth().signOut(); })}</div>`
-      : vazio('Use no celular e no PC. Use a mesma senha do app nos dois.') + `<div class="acts">${bt('Entrar com Google', entrar, 'pri')}</div>`;
+      : vazio('Use no celular e no PC. Use a mesma senha do app nos dois.') + `<div class="acts">${bt('Entrar com Google', entrar, 'pri')}</div>` + ajudaLogin();
   window.nuvemSalvar = () => agendar(2500);
   window.nuvemAbrir = () => { carregar(); if (user) { ouvir(); agendar(300); } };
   window.nuvemParar = () => { clearTimeout(timer); unsub?.(); unsub = null; msg = ''; };
