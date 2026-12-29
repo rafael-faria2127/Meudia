@@ -8,7 +8,7 @@ const data = s => new Date(s + 'T12:00:00');
 const addDias = (s, n) => { const d = data(s); d.setDate(d.getDate() + n); return iso(d); };
 const addMeses = (s, n) => { const d = data(s), dia = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return iso(d); };
 const dias = (a, b) => Math.round((data(b) - data(a)) / 864e5);
-const br = s => s ? s.split('-').reverse().join('/') : '';
+const br = s => s ? s.split('-').reverse().join('/') + (CFG?.semana ? ' ' + new Date(s + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long' }) : '') : '';
 const num = v => { const t = String(v ?? '').replace(/[^\d,.-]/g, ''); return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : /^-?\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t) || 0; };
 const brl = v => num0(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num0 = v => typeof v === 'number' ? v : num(v);
