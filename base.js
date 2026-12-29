@@ -204,7 +204,7 @@ function vAjustesBase() {
     + caixa('Backup', vazio(b ? `Último backup ${quando(b)} (${br(b)}).` : 'Você ainda não fez backup.') + `<div class="acts">${bt('Exportar backup', backup, 'pri')}${bt('Importar arquivo', () => { picking = Date.now(); $('#arq').click(); })}</div>` + vazio(SEGURO ? 'O backup sai protegido pela sua senha.' : 'Este modo de abrir não permite senha: o backup sai sem proteção.'))
     + caixa('Segurança', SEGURO ? vazio('Bloqueia ao fechar, atualizar ou após o tempo sem uso.') + `<div class="acts">${[5, 10].map(m => bt(((db.cfg.min || 5) === m ? '✓ ' : '') + m + ' min', () => { db.cfg.min = m; commit(); })).join('')}</div><div class="acts">${window.PublicKeyCredential && location.protocol === 'https:' ? (ler(BIO()) ? bt('Desativar digital', () => { localStorage.removeItem(BIO()); render(); }) : bt('Ativar digital', ativarDigital)) : ''}${bt('Trocar senha', trocarSenha)}${bt('Bloquear agora', bloquear)}</div>` : vazio('Senha indisponível neste modo. No endereço publicado ela é exigida.'))
     + caixa('Aparência', `<div class="acts">${[['', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, n]) => bt(((db.cfg.tema || '') === v ? '✓ ' : '') + n, () => { db.cfg.tema = v; commit(); })).join('')}</div>`)
-    + caixa('Instalar no celular', vazio('No Chrome do Android: menu ⋮ → “Adicionar à tela inicial” ou “Instalar app”.'));
+    + webCaixa() + caixa('Instalar no celular', vazio('No Chrome do Android: menu ⋮ → “Adicionar à tela inicial” ou “Instalar app”.'));
 }
 function trocarSenha() {
   form('Trocar senha', [{ k: 'a', t: 'Senha atual', tipo: 'password', req: true }, { k: 'n', t: 'Nova senha (6 ou mais)', tipo: 'password', req: true }, { k: 'r', t: 'Repita a nova', tipo: 'password', req: true }], {}, v => {
@@ -225,7 +225,7 @@ function render() {
   $('#nav').innerHTML = `<strong>${CFG.nome}</strong>` + CFG.telas.map(x => bt(`<span>${ic(x.icone)}</span>${x.nome}`, () => ir(x.id), x.id === p.id ? 'on' : '')).join('');
 }
 const ir = id => { tab = id; render(); scrollTo(0, 0); };
-function boot() { if (locked) return; CFG.aoAbrir?.(); render(); window.nuvemAbrir?.(); }
+function boot() { if (locked) return; CFG.aoAbrir?.(); render(); window.nuvemAbrir?.(); setTimeout(() => atualizarWeb(), 1500); }
 function iniciar(cfg) {
   CFG = cfg; db = blank(); tab = cfg.telas[0].id;
   document.addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (b) acoes[b.dataset.a]?.(); });
@@ -236,6 +236,11 @@ function iniciar(cfg) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && parado()) bloquear(); });
   addEventListener('pagehide', () => { if (!locked && !picking) bloquear(); });
   if (SEGURO) bloquear(); else { locked = false; $('#lock').hidden = true; db = Object.assign(blank(), stored() || {}); boot(); }
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
+  ligarWeb();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const tinha = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(r => { if (!r) return; r.update().catch(() => {}); setInterval(() => r.update().catch(() => {}), 36e5); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!tinha) return; if (locked) location.reload(); else toast('App atualizado. Feche e abra de novo.'); });
+  }
   navigator.storage?.persist?.();
 }

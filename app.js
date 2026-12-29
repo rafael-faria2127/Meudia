@@ -1,3 +1,71 @@
+/* ---------- extras inspirados em apps da área ---------- */
+/* "Estudar amanhã 19h !" vira tarefa ou compromisso */
+function interpretar(txt) {
+  let t = ' ' + txt + ' ', d = '', hora = '', pri = '2', m;
+  const tira = r => { m = t.match(r); if (m) t = t.replace(m[0], ' '); return m; };
+  if (tira(/\s!+(?=\s)/)) pri = '1';
+  if (tira(/\sdepois de amanh[ãa](?=\s)/i)) d = addDias(hoje(), 2);
+  else if (tira(/\samanh[ãa](?=\s)/i)) d = addDias(hoje(), 1);
+  else if (tira(/\shoje(?=\s)/i)) d = hoje();
+  else if (tira(/\s(domingo|segunda|terça|terca|quarta|quinta|sexta|sábado|sabado)(-feira)?(?=\s)/i)) { const i = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].indexOf(m[1].toLowerCase().slice(0, 3).replace('sab', 'sáb')); d = addDias(hoje(), (i - dow(hoje()) + 7) % 7 || 7); }
+  else if (tira(/\s(\d{1,2})\/(\d{1,2})(?=\s)/)) { const a = +hoje().slice(0, 4); d = `${a}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; if (isNaN(data(d)) || iso(data(d)) !== d) d = ''; else if (d < hoje()) d = addMeses(d, 12); }
+  if (tira(/\s(?:às\s|as\s)?([01]?\d|2[0-3])(?:h([0-5]\d)?|:([0-5]\d))(?=\s)/i)) hora = m[1].padStart(2, '0') + ':' + (m[2] || m[3] || '00');
+  return { titulo: t.replace(/\s+/g, ' ').trim(), data: d, hora, pri };
+}
+function adicionarRapido(txt) {
+  const x = interpretar(txt); if (!x.titulo) return;
+  if (x.hora) db.compromissos.push({ id: uid(), titulo: x.titulo, data: x.data || hoje(), hora: x.hora, fim: '', local: '' });
+  else db.tarefas.push({ id: uid(), titulo: x.titulo, data: x.data || hoje(), area: 'Pessoal', pri: x.pri, repete: '', subs: '' });
+  commit(); toast(x.hora ? `Compromisso em ${br(x.data || hoje())} às ${x.hora}` : `Tarefa para ${br(x.data || hoje())}`);
+}
+const rapidoCaixa = () => `<input id="rapido" type="text" placeholder="Adicionar: Estudar amanhã 19h" aria-label="Adicionar rápido" enterkeyhint="done" style="margin-bottom:12px">`;
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'rapido') { const t = e.target.value; e.target.value = ''; adicionarRapido(t); } });
+function fecharDia() {
+  const l = db.tarefas.filter(t => !t.feita && t.data && t.data <= hoje());
+  if (!l.length) return toast('Nada pendente para amanhã');
+  if (confirm(`Passar ${l.length} tarefa(s) pendente(s) para amanhã?`)) { l.forEach(t => t.data = addDias(hoje(), 1)); commit(); }
+}
+function matrizCaixa() {
+  const ab = db.tarefas.filter(t => !t.feita), urg = t => t.data && t.data <= addDias(hoje(), 2), imp = t => t.pri === '1';
+  const q = [['Fazer agora', 'importante e urgente', t => imp(t) && urg(t)], ['Agendar', 'importante, sem pressa', t => imp(t) && !urg(t)], ['Resolver rápido', 'urgente, menos importante', t => !imp(t) && urg(t)], ['Depois', 'sem pressa', t => !imp(t) && !urg(t)]];
+  return caixa('Matriz de prioridades', q.map(([n, s, f]) => { const l = ab.filter(f); return `<details><summary>${n} · ${l.length}</summary><p class="small">${s}</p>${l.map(linhaTarefa).join('') || vazio('Vazio.')}</details>`; }).join(''));
+}
+const item = (lista, i) => editar('itens', 'item', [{ k: 'titulo', t: 'Item', req: true }], i, { lista, feito: false });
+const lista = i => editar('listas', 'lista', [{ k: 'titulo', t: 'Nome da lista (ex.: Compras)', req: true }], i);
+function listasCaixa() {
+  return caixa('Listas', (db.listas.map(l => { const its = db.itens.filter(x => x.lista === l.id); return `<details data-l="${l.id}" ${abertas.has(l.id) ? 'open' : ''}><summary>${esc(l.titulo)} · ${its.filter(x => !x.feito).length}</summary>${its.map(x => `<div class="row"><input type="checkbox" data-item="${x.id}" ${x.feito ? 'checked' : ''} aria-label="${esc(x.titulo)}">${bt(`<span class="t">${x.feito ? '<s>' : ''}${esc(x.titulo)}${x.feito ? '</s>' : ''}</span>`, () => item(l.id, x), 'row')}</div>`).join('')}<div class="acts">${bt('+ Item', () => item(l.id))}${bt('Limpar marcados', () => { db.itens = db.itens.filter(x => x.lista !== l.id || !x.feito); commit(); })}${bt('Editar lista', () => lista(l))}</div></details>`; }).join('') || vazio('Crie listas de compras, materiais ou o que quiser.')) + `<div class="acts">${bt('+ Lista', () => lista())}</div>`);
+}
+const abertas = new Set();
+document.addEventListener('toggle', e => { const id = e.target.dataset?.l; if (id) e.target.open ? abertas.add(id) : abertas.delete(id); }, true);
+document.addEventListener('change', e => { const id = e.target.dataset?.item; if (!id) return; const x = db.itens.find(i => i.id === id); if (x) { x.feito = e.target.checked; commit(); } });
+const meta = i => editar('metas', 'meta', [{ k: 'titulo', t: 'Meta', req: true }, { k: 'alvo', t: 'Objetivo (número)', tipo: 'number', req: true }, { k: 'atual', t: 'Quanto já fez', tipo: 'number' }, { k: 'unidade', t: 'Unidade (aulas, livros, km)' }, { k: 'prazo', t: 'Prazo', tipo: 'date' }], i, { atual: 0 });
+function metasCaixa() {
+  return caixa('Metas', (db.metas.map(m => { const pc = m.alvo ? Math.min(100, (+m.atual || 0) / m.alvo * 100) : 0, falta = Math.max(0, m.alvo - (+m.atual || 0)), d = m.prazo ? dias(hoje(), m.prazo) : 0; return linha(`${esc(m.titulo)}<div class="small">${dec(+m.atual || 0)} de ${dec(+m.alvo)} ${esc(m.unidade || '')}${d > 0 && falta ? ` · ${dec(falta / d, 1)} por dia até ${br(m.prazo)}` : ''}</div><div class="bar"><i style="width:${pc}%"></i></div>`, dec(pc, 0) + '%', () => meta(m)); }).join('') || vazio('Acompanhe um objetivo com número e prazo.')) + `<div class="acts">${bt('+ Meta', () => meta())}</div>`);
+}
+function mapaHabito(h) {
+  const ini = addDias(hoje(), -dow(hoje()) - 49);
+  return `<div class="mapa" role="img" aria-label="Últimas 8 semanas">${[...Array(56)].map((_, i) => { const d = addDias(ini, i); return `<i class="${d > hoje() ? 'f' : h.feitos?.includes(d) ? 'on' : ''}" title="${br(d)}"></i>`; }).join('')}</div>`;
+}
+function buscaGeral() {
+  form('Buscar em tudo', [{ k: 'q', t: 'Palavra', req: true }], {}, o => {
+    const q = o.q.toLowerCase(), r = [];
+    [['tarefas', 'Tarefa'], ['compromissos', 'Compromisso'], ['notas', 'Anotação'], ['rotina', 'Rotina'], ['datas', 'Data'], ['itens', 'Item de lista'], ['metas', 'Meta']].forEach(([c, n]) => db[c].forEach(x => { if (`${x.titulo || ''} ${x.texto || ''} ${x.local || ''}`.toLowerCase().includes(q)) r.push(`${n}: ${x.titulo}${x.data ? ' · ' + br(x.data) : ''}`); }));
+    setTimeout(() => { const d = $('#dlg'); d.innerHTML = `<h2>${r.length} resultado(s)</h2>${r.slice(0, 50).map(t => linha(esc(t))).join('') || vazio('Nada encontrado.')}<div class="acts"><button type="button" class="pri" id="okb">Fechar</button></div>`; d.querySelector('#okb').onclick = () => d.close(); d.showModal(); }, 50);
+    return true;
+  });
+}
+/* ---------- feriados nacionais (BrasilAPI) ---------- */
+async function feriadosWeb() {
+  const ano = +hoje().slice(0, 4), l = [];
+  for (const a of [ano, ano + 1]) l.push(...(await pegar('https://brasilapi.com.br/api/feriados/v1/' + a)).map(x => ({ d: x.date, n: x.name })));
+  db.cfg.feriados = l;
+}
+feriadosWeb.rotulo = 'feriados';
+const feriadoDe = d => db.cfg.feriados?.find(x => x.d === d)?.n || '';
+function feriadosCaixa() {
+  const l = (db.cfg.feriados || []).filter(x => x.d >= hoje()).slice(0, 3);
+  return l.length ? caixa('Próximos feriados', l.map(x => linha(`${esc(x.n)}<div class="small">${br(x.d)}</div>`, quando(x.d))).join('')) : '';
+}
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const AREAS = ['Pessoal', 'Trabalho', 'Faculdade', 'Concurso', 'Treino', 'Casa', 'Saúde'];
 let dia = hoje(), filtro = 'abertas', busca = '', mes = hoje().slice(0, 7), foco = { fim: 0, rest: 25 * 60, min: 25, t: null };
@@ -78,8 +146,8 @@ function vHoje() {
   const vazioTotal = !db.rotina.length && !db.tarefas.length && !db.habitos.length;
   return `<div class="hero">${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'} · ${DIAS[dow(d)]}, ${br(d)}<big>${atualB ? esc(atualB.titulo) : prox ? prox.hora + ' · ' + esc(prox.titulo) : 'Tempo livre'}</big><div class="small">${atualB ? 'Agora' + (atualB.fim ? ', até ' + atualB.fim : '') + (prox ? ' · depois: ' + esc(prox.titulo) + ' às ' + prox.hora : '') : prox ? 'Próximo compromisso' : 'Nada mais marcado hoje'}</div><div class="bar"><i style="width:${total ? feitos / total * 100 : 0}%"></i></div><div class="small">${feitos} de ${total} tarefas e hábitos feitos</div></div>`
     + (vazioTotal ? caixa('Comece por aqui', vazio('Importe o arquivo com a sua rotina (enviado junto com o app) ou cadastre os blocos em Agenda.') + `<div class="acts">${bt('Importar minha rotina', () => { picking = Date.now(); $('#arq').click(); }, 'pri')}</div>`) : '')
-    + `<div class="quick tres">${bt(ic('tarefa') + 'Tarefa', () => tarefa(), 'pri')}${bt(ic('calendario') + 'Compromisso', () => compromisso())}${bt(ic('editar') + 'Anotação', () => nota())}</div><div class="grid">`
-    + caixa('Meu horário', l.length ? l.map(x => horario(x, d)).join('') : vazio('Dia livre.'))
+    + rapidoCaixa() + `<div class="quick tres">${bt(ic('tarefa') + 'Tarefa', () => tarefa(), 'pri')}${bt(ic('calendario') + 'Compromisso', () => compromisso())}${bt(ic('editar') + 'Anotação', () => nota())}</div><div class="grid">`
+    + tempoCaixa() + feriadosCaixa() + caixa('Meu horário', l.length ? l.map(x => horario(x, d)).join('') : vazio('Dia livre.'))
     + caixa('Tarefas de hoje', tar.length ? tar.map(linhaTarefa).join('') : vazio('Nada pendente por hoje.'))
     + caixa('Hábitos', hab.length ? hab.map(x => linhaHab(x, d)).join('') : vazio('Crie hábitos na aba Hábitos.'))
     + caixa('Água', `<div>${copos} de ${meta} copos</div><div class="bar"><i style="width:${Math.min(100, copos / meta * 100)}%"></i></div><div class="acts">${bt('− 1', () => { db.cfg['agua_' + d] = Math.max(0, copos - 1); commit(); })}${bt('+ 1 copo', () => { db.cfg['agua_' + d] = copos + 1; commit(); }, 'pri')}${bt('Meta', () => form('Meta de água', [{ k: 'metaAgua', t: 'Copos por dia', tipo: 'number', req: true }], { metaAgua: meta }, o => { db.cfg.metaAgua = o.metaAgua || 8; }))}</div>`)
@@ -95,7 +163,7 @@ function vAgenda() {
   const ini = addDias(dia, -dow(dia));
   return `<div class="acts" style="margin-bottom:8px">${bt('‹ Semana', () => { dia = addDias(dia, -7); render(); })}${bt('Hoje', () => { dia = hoje(); mes = dia.slice(0, 7); render(); })}${bt('Semana ›', () => { dia = addDias(dia, 7); render(); })}</div><input type="date" id="irdia" value="${dia}" aria-label="Ir para a data">`
     + `<div class="chips" style="margin-top:8px">${[...Array(7)].map((_, i) => { const d = addDias(ini, i), n = db.compromissos.filter(c => c.data === d).length + db.tarefas.filter(t => !t.feita && t.data === d).length; return bt(`${DIAS[i].slice(0, 3)} ${d.slice(8)}${n ? ' •' + n : ''}`, () => { dia = d; render(); }, d === dia ? 'on' : ''); }).join('')}</div><div class="grid">` + calendario()
-    + caixa(`${DIAS[dow(dia)]}, ${br(dia)}`, (linhaDoDia(dia).map(x => horario(x, dia)).join('') || vazio('Nada marcado.')) + db.tarefas.filter(t => t.data === dia).sort(ordem).map(linhaTarefa).join('') + `<div class="acts">${bt('+ Compromisso', () => compromisso(), 'pri')}${bt('+ Tarefa', () => tarefa())}</div>`)
+    + caixa(`${DIAS[dow(dia)]}, ${br(dia)}`, (linhaDoDia(dia).map(x => horario(x, dia)).join('') || vazio('Nada marcado.')) + (feriadoDe(dia) ? `<p class="small ok">Feriado nacional: ${esc(feriadoDe(dia))}</p>` : '') + db.tarefas.filter(t => t.data === dia).sort(ordem).map(linhaTarefa).join('') + `<div class="acts">${bt('+ Compromisso', () => compromisso(), 'pri')}${bt('+ Tarefa', () => tarefa())}</div>`)
     + caixa('Rotina fixa', (db.rotina.length ? [...db.rotina].sort((a, b) => a.hora.localeCompare(b.hora)).map(r => linha(`${esc(r.titulo)}<div class="small">${(r.dias || []).map(i => DIAS[i].slice(0, 3)).join(', ')} · ${r.hora}${r.fim ? '–' + r.fim : ''}${r.de ? ' · desde ' + br(r.de) : ''}${r.ate ? ' · até ' + br(r.ate) : ''}</div>`, ic('editar'), () => rotina(r))).join('') : vazio('Nenhum bloco ainda.')) + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}</div>`)
     + caixa('Calendário da Samsung', vazio('Gera um arquivo com compromissos, tarefas e rotina, com alarmes. Abra o arquivo com o Calendário. Importar de novo pode duplicar.') + `<div class="acts">${bt(ic('calendario') + 'Compromissos e prazos', () => exportar(false), 'pri')}${bt('Rotina semanal', () => exportar(true))}</div>`) + '</div>';
 }
@@ -106,7 +174,7 @@ function exportar(rot) {
   if (!ev.length) return alert('Não há nada futuro para exportar.');
   baixar(rot ? 'meudia-rotina.ics' : 'meudia-agenda.ics', ics(ev), 'text/calendar');
 }
-function vTarefas() {
+function vTarefasBase() {
   const f = { abertas: t => !t.feita, feitas: t => t.feita, semana: t => !t.feita && t.data && t.data <= addDias(hoje(), 7) }[filtro] || (t => !t.feita && t.area === filtro);
   const l = db.tarefas.filter(f).filter(t => (t.titulo + ' ' + (t.obs || '')).toLowerCase().includes(busca.toLowerCase())).sort(ordem);
   const atras = db.tarefas.filter(t => !t.feita && t.data && t.data < hoje());
@@ -114,9 +182,12 @@ function vTarefas() {
     + caixa('', l.length ? l.map(linhaTarefa).join('') : vazio('Nenhuma tarefa aqui.'))
     + (filtro === 'feitas' && l.length ? `<div class="acts">${bt('Apagar feitas há mais de 30 dias', () => { if (confirm('Apagar as tarefas concluídas há mais de 30 dias?')) { db.tarefas = db.tarefas.filter(t => !t.feita || t.feita >= addDias(hoje(), -30)); commit(); } }, 'bad')}</div>` : '');
 }
+function vTarefas() {
+  return vTarefasBase() + `<div style="margin-top:12px">` + matrizCaixa() + `<div class="acts">${bt('Fechar o dia', fecharDia)}</div></div>`;
+}
 function vHabitos() {
   const ult = [...Array(7)].map((_, i) => addDias(hoje(), i - 6));
-  return `<div class="acts" style="margin-bottom:12px">${bt('+ Hábito', () => habito(), 'pri')}</div>` + (db.habitos.length ? db.habitos.map(h => caixa(esc(h.titulo), `<div class="small">Sequência: ${sequencia(h)} ${ic('fogo')} · ${taxa(h)}% nos últimos 30 dias</div><div class="chips">${ult.map(d => bt(`${DIAS[dow(d)].slice(0, 3)}<br>${h.feitos?.includes(d) ? '✅' : '⬜'}`, () => marcar(h, d))).join('')}</div><div class="acts">${bt('Editar', () => habito(h))}</div>`)).join('') : caixa('', vazio('Ex.: estudar 1 hora, treinar, ler, dormir cedo.')));
+  return `<div class="acts" style="margin-bottom:12px">${bt('+ Hábito', () => habito(), 'pri')}</div>` + (db.habitos.length ? db.habitos.map(h => caixa(esc(h.titulo), `<div class="small">Sequência: ${sequencia(h)} ${ic('fogo')} · ${taxa(h)}% nos últimos 30 dias</div>${mapaHabito(h)}<div class="chips">${ult.map(d => bt(`${DIAS[dow(d)].slice(0, 3)}<br>${h.feitos?.includes(d) ? '✅' : '⬜'}`, () => marcar(h, d))).join('')}</div><div class="acts">${bt('Editar', () => habito(h))}</div>`)).join('') : caixa('', vazio('Ex.: estudar 1 hora, treinar, ler, dormir cedo.')));
 }
 function vFoco() {
   const ult = [...Array(7)].map((_, i) => addDias(hoje(), i - 6));
@@ -135,12 +206,12 @@ function resumo() {
   return caixa('Meus últimos 7 dias', linha('Tarefas concluídas', db.tarefas.filter(t => t.feita >= ini && t.feita).length) + linha('Minutos de foco', db.focos.filter(f => f.data >= ini).reduce((a, f) => a + f.min, 0)) + linha('Hábitos marcados', db.habitos.reduce((a, h) => a + (h.feitos || []).filter(d => d >= ini).length, 0)));
 }
 function vMais() {
-  return '<div class="grid">' + faculdade() + resumo() + caixa('Anotações', (db.notas.length ? [...db.notas].reverse().map(n => linha(`${esc(n.titulo)}<div class="small">${esc((n.texto || '').slice(0, 90))}</div>`, ic('editar'), () => nota(n))).join('') : vazio('Nenhuma anotação.')) + `<div class="acts">${bt('+ Anotação', () => nota())}</div>`)
+  return '<div class="grid">' + listasCaixa() + metasCaixa() + faculdade() + resumo() + caixa('Anotações', (db.notas.length ? [...db.notas].reverse().map(n => linha(`${esc(n.titulo)}<div class="small">${esc((n.texto || '').slice(0, 90))}</div>`, ic('editar'), () => nota(n))).join('') : vazio('Nenhuma anotação.')) + `<div class="acts">${bt('+ Anotação', () => nota())}${bt('Buscar em tudo', buscaGeral)}</div>`)
     + caixa('Ajuda', `<details><summary>Como usar</summary><p>“Hoje” mostra o horário, as tarefas e os hábitos do dia. Em “Agenda” você muda a rotina. Toque em qualquer item para editar ou excluir.</p></details><details><summary>Avisos no celular</summary><p>O app não avisa fechado. Na Agenda, exporte para o Calendário da Samsung, que toca os alarmes.</p></details><details><summary>Seus dados</summary><p>Ficam cifrados com sua senha. Faça backup todo mês.</p></details>`)
     + vAjustesBase() + '</div>';
 }
 function limpar() { dia = hoje(); setTimeout(registraFoco); Object.keys(db.cfg).filter(k => k.startsWith('agua_') && k.slice(5) < addDias(hoje(), -60)).forEach(k => delete db.cfg[k]); }
 /* atualiza o "agora" a cada minuto */
 setInterval(() => { if (!locked && tab === 'hoje' && !$('#dlg').open) render(); }, 60000);
-iniciar({ id: 'meudia', nome: 'Meu Dia', logo: 'sol', colecoes: ['rotina', 'compromissos', 'tarefas', 'habitos', 'datas', 'notas', 'focos', 'atalhos', 'materias'], aoAbrir: limpar,
+iniciar({ id: 'meudia', nome: 'Meu Dia', logo: 'sol', colecoes: ['rotina', 'compromissos', 'tarefas', 'habitos', 'datas', 'notas', 'focos', 'atalhos', 'materias', 'listas', 'itens', 'metas'], fontes: [feriadosWeb], aoAbrir: limpar,
   telas: [{ id: 'hoje', nome: 'Hoje', icone: 'sol', titulo: 'Meu Dia', ver: vHoje }, { id: 'agenda', nome: 'Agenda', icone: 'calendario', ver: vAgenda }, { id: 'tarefas', nome: 'Tarefas', icone: 'tarefa', ver: vTarefas }, { id: 'habitos', nome: 'Hábitos', icone: 'fogo', ver: vHabitos }, { id: 'foco', nome: 'Foco', icone: 'relogio', ver: vFoco }, { id: 'mais', nome: 'Mais', icone: 'ajustes', ver: vMais }] });
