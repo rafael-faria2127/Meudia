@@ -15,6 +15,20 @@ const num0 = v => typeof v === 'number' ? v : num(v);
 const dec = (v, n = 1) => v.toLocaleString('pt-BR', { maximumFractionDigits: n });
 const quando = d => { const n = dias(hoje(), d); return n === 0 ? 'hoje' : n === 1 ? 'amanhã' : n === -1 ? 'ontem' : n > 0 ? `em ${n} dias` : `há ${-n} dias`; };
 
+/* ---------- ícones (traço único, 24x24) ---------- */
+const ICONES = {
+  inicio: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6', bomba: 'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M3 21h12M6 10h6M14 9h2a2 2 0 012 2v5a1.5 1.5 0 003 0V9l-3-3',
+  chave: 'M14.5 6a4.5 4.5 0 00-5.900 5.900L3 17.5 6.500 21l5.600-5.600A4.500 4.500 0 0018 9.500l-3 3-3.500-3.500 3-3z', doc: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6',
+  livro: 'M12 6c-2-2-5-2-8-1v14c3-1 6-1 8 1 2-2 5-2 8-1V5c-3-1-6-1-8 1zm0 0v14', ajustes: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  moto: 'M5 19a3 3 0 100-6 3 3 0 000 6zm14 0a3 3 0 100-6 3 3 0 000 6zM5 16l4-6h6l4 6M9 10H6M15 10l-2-4h3', carro: 'M5 16v3M19 16v3M3 16v-4l2.500-6h13L21 12v4zM3 12h18M7 14h.01M17 14h.01',
+  dinheiro: 'M3 6h18v12H3zM12 15a3 3 0 100-6 3 3 0 000 6zM6 9v.01M18 15v.01', pino: 'M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zm0-9a2 2 0 100-4 2 2 0 000 4z',
+  rota: 'M6 19a2 2 0 100-4 2 2 0 000 4zm12-10a2 2 0 100-4 2 2 0 000 4zM8 17h7a3 3 0 000-6H9a3 3 0 010-6h7', lista: 'M9 4h6v3H9zM9 5H5v16h14V5h-4M9 12h6M9 16h4',
+  calendario: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4', editar: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', certo: 'M5 12l5 5 9-10', circulo: 'M12 21a9 9 0 100-18 9 9 0 000 18z',
+  cadeado: 'M6 11h12v10H6zM8 11V8a4 4 0 018 0v3', sol: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5',
+  tarefa: 'M4 4h16v16H4zM8 12l3 3 5-6', fogo: 'M12 3c1 4 6 6 6 11a6 6 0 01-12 0c0-3 2-4 3-6 1 1 1 2 1 3 2-2 3-5 2-8z', relogio: 'M12 21a8 8 0 100-16 8 8 0 000 16zM12 9v4l3 2M9 2h6'
+};
+const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICONES[n]}"/></svg>`;
+
 let CFG, db, tab, key = null, salt = null, secret = null, locked = true, seen = Date.now(), tries = 0, waitUntil = 0, queue = Promise.resolve(), acoes = [], picking = 0;
 const SEGURO = !!(window.crypto && crypto.subtle);
 const blank = () => { const o = { v: 1, app: CFG.id, cfg: {} }; CFG.colecoes.forEach(c => o[c] = []); return o; };
@@ -78,7 +92,7 @@ function bloquear() {
   $('#app').innerHTML = ''; $('#nav').innerHTML = '';
   const novo = !stored()?.enc, el = $('#lock'); el.hidden = false;
   const campo = (i, t) => `<label for="${i}">${t}</label><input id="${i}" type="password" autocomplete="off" required>`;
-  el.innerHTML = `<form><div class="logo">${CFG.logo}</div><h1>${CFG.nome}</h1><p>${novo ? 'Crie uma senha com 6 caracteres ou mais. Ela protege seus dados.' : 'Digite sua senha para entrar.'}</p>
+  el.innerHTML = `<form><div class="logo">${ic(CFG.logo)}</div><h1>${CFG.nome}</h1><p>${novo ? 'Crie uma senha com 6 caracteres ou mais. Ela protege seus dados.' : 'Digite sua senha para entrar.'}</p>
   ${!novo && ler(BIO()) ? '<button type="button" id="dig">Entrar com digital</button>' : ''}${campo('p1', 'Senha')}${novo ? campo('p2', 'Repita a senha') : ''}
   <p id="err" role="alert"></p><button class="pri">${novo ? 'Criar senha e entrar' : 'Entrar'}</button>
   ${novo ? '<p class="small" style="color:#c4d0e6">Anote a senha. Sem ela, só um backup recupera os dados.</p>' : '<button type="button" class="link" id="forgot">Esqueci a senha</button>'}</form>`;
@@ -141,10 +155,10 @@ function editar(col, titulo, campos, item, padrao = {}, depois) {
   }, item ? () => db[col] = db[col].filter(x => x.id !== item.id) : null);
 }
 const bt = (rot, fn, cls = '') => { acoes.push(fn); return `<button type="button" class="${cls}" data-a="${acoes.length - 1}">${rot}</button>`; };
-const linha = (t, r, fn) => fn ? bt(`<span class="t">${t}</span><span class="r">${r || ''}</span>`, fn, 'row') : `<div class="row"><span class="t">${t}</span><span class="r">${r || ''}</span></div>`;
+const linha = (t, r, fn) => fn ? bt(`<span class="t">${t}</span><span class="r">${r ?? ''}</span>`, fn, 'row') : `<div class="row"><span class="t">${t}</span><span class="r">${r ?? ''}</span></div>`;
 const caixa = (titulo, corpo, extra = '') => `<section class="box ${extra}">${titulo ? `<h2>${titulo}</h2>` : ''}${corpo}</section>`;
 const vazio = t => `<p class="small">${t}</p>`;
-const grafico = (pares, fmt) => { const m = Math.max(1, ...pares.map(p => p[1])); return `<div class="chart">${pares.map(([n, v]) => `<div title="${n}: ${fmt(v)}"><span>${v ? fmt(v) : ''}</span><i style="height:${v / m * 75}%"></i><span>${n}</span></div>`).join('')}</div>`; };
+const grafico = (pares, fmt) => { if (!pares.some(p => p[1])) return vazio('O gráfico aparece quando houver registros.'); const m = Math.max(1, ...pares.map(p => p[1])); return `<div class="chart">${pares.map(([n, v]) => `<div title="${n}: ${fmt(v)}"><span>${v ? fmt(v) : ''}</span><i style="height:${v / m * 75}%"></i><span>${n}</span></div>`).join('')}</div>`; };
 
 /* ---------- arquivos: backup, agenda, planilha ---------- */
 function baixar(nome, texto, tipo) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
@@ -207,8 +221,8 @@ function render() {
   document.documentElement.dataset.theme = t;
   acoes = [];
   const p = CFG.telas.find(x => x.id === tab) || CFG.telas[0];
-  $('#app').innerHTML = `<div class="top"><h1>${p.titulo || p.nome}</h1>${SEGURO ? bt('🔒', bloquear) : ''}</div>` + p.ver();
-  $('#nav').innerHTML = `<strong>${CFG.nome}</strong>` + CFG.telas.map(x => bt(`<span>${x.icone}</span>${x.nome}`, () => ir(x.id), x.id === p.id ? 'on' : '')).join('');
+  $('#app').innerHTML = `<div class="top"><h1>${p.titulo || p.nome}</h1>${SEGURO ? bt(ic('cadeado') + '<span class="sr">Bloquear</span>', bloquear, 'icone') : ''}</div>` + p.ver();
+  $('#nav').innerHTML = `<strong>${CFG.nome}</strong>` + CFG.telas.map(x => bt(`<span>${ic(x.icone)}</span>${x.nome}`, () => ir(x.id), x.id === p.id ? 'on' : '')).join('');
 }
 const ir = id => { tab = id; render(); scrollTo(0, 0); };
 function boot() { if (locked) return; CFG.aoAbrir?.(); render(); window.nuvemAbrir?.(); }

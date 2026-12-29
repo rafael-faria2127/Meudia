@@ -57,7 +57,7 @@ const tempo = m => { localStorage.removeItem(PEND); clearInterval(foco.t); foco 
 
 /* ---------- telas ---------- */
 const linhaTarefa = t => `<div class="row"><input type="checkbox" data-tar="${t.id}" ${t.feita ? 'checked' : ''} aria-label="Concluir ${esc(t.titulo)}">${bt(`<span class="t">${t.feita ? '<s>' : ''}${esc(t.titulo)}${t.feita ? '</s>' : ''}<div class="small ${!t.feita && t.data && t.data < hoje() ? 'red' : ''}">${t.area || ''}${t.data ? ' · ' + br(t.data) + ' (' + quando(t.data) + ')' : ''}${t.pri === '1' ? ' · prioridade alta' : ''}${subs(t)}</div></span>`, () => tarefa(t), 'row')}</div>`;
-const linhaHab = (h, d) => `<div class="row"><input type="checkbox" data-hab="${h.id}" data-d="${d}" ${h.feitos?.includes(d) ? 'checked' : ''} aria-label="${esc(h.titulo)}">${bt(`<span class="t">${esc(h.titulo)}</span><span class="r small">${sequencia(h)} 🔥</span>`, () => habito(h), 'row')}</div>`;
+const linhaHab = (h, d) => `<div class="row"><input type="checkbox" data-hab="${h.id}" data-d="${d}" ${h.feitos?.includes(d) ? 'checked' : ''} aria-label="${esc(h.titulo)}">${bt(`<span class="t">${esc(h.titulo)}</span><span class="r small">${sequencia(h)} ${ic('fogo')}</span>`, () => habito(h), 'row')}</div>`;
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.tar) concluir(db.tarefas.find(x => x.id === t.dataset.tar));
@@ -65,7 +65,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'irdia' && t.value) { dia = t.value; mes = dia.slice(0, 7); render(); }
   else if (t.id === 'busca') { busca = t.value; t.blur(); render(); }
 });
-const horario = (x, d) => { const h = x.hora ? x.hora + (x.fim ? '–' + x.fim : '') : 'dia todo'; const noAr = d === hoje() && x.hora && x.hora <= agora() && (x.fim || x.hora) > agora(); return linha(`${noAr ? '<span class="tag ok">agora</span> ' : ''}${esc(x.titulo)}<div class="small">${h}${x.local ? ' · ' + esc(x.local) : ''}</div>`, x.rot ? '' : '✏️', () => x.rot ? rotina(db.rotina.find(r => r.id === x.id)) : compromisso(db.compromissos.find(c => c.id === x.id))); };
+const horario = (x, d) => { const h = x.hora ? x.hora + (x.fim ? '–' + x.fim : '') : 'dia todo'; const noAr = d === hoje() && x.hora && x.hora <= agora() && (x.fim || x.hora) > agora(); return linha(`${noAr ? '<span class="tag ok">agora</span> ' : ''}${esc(x.titulo)}<div class="small">${h}${x.local ? ' · ' + esc(x.local) : ''}</div>`, x.rot ? '' : ic('editar'), () => x.rot ? rotina(db.rotina.find(r => r.id === x.id)) : compromisso(db.compromissos.find(c => c.id === x.id))); };
 
 function vHoje() {
   const d = hoje(); dia = d;
@@ -78,9 +78,9 @@ function vHoje() {
   const vazioTotal = !db.rotina.length && !db.tarefas.length && !db.habitos.length;
   return `<div class="hero">${h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'} · ${DIAS[dow(d)]}, ${br(d)}<big>${atualB ? esc(atualB.titulo) : prox ? prox.hora + ' · ' + esc(prox.titulo) : 'Tempo livre'}</big><div class="small">${atualB ? 'Agora' + (atualB.fim ? ', até ' + atualB.fim : '') + (prox ? ' · depois: ' + esc(prox.titulo) + ' às ' + prox.hora : '') : prox ? 'Próximo compromisso' : 'Nada mais marcado hoje'}</div><div class="bar"><i style="width:${total ? feitos / total * 100 : 0}%"></i></div><div class="small">${feitos} de ${total} tarefas e hábitos feitos</div></div>`
     + (vazioTotal ? caixa('Comece por aqui', vazio('Importe o arquivo com a sua rotina (enviado junto com o app) ou cadastre os blocos em Agenda.') + `<div class="acts">${bt('Importar minha rotina', () => { picking = Date.now(); $('#arq').click(); }, 'pri')}</div>`) : '')
-    + `<div class="acts" style="margin-bottom:12px">${bt('+ Tarefa', () => tarefa(), 'pri')}${bt('+ Compromisso', () => compromisso())}${bt('+ Anotação', () => nota())}</div><div class="grid">`
+    + `<div class="quick tres">${bt(ic('tarefa') + 'Tarefa', () => tarefa(), 'pri')}${bt(ic('calendario') + 'Compromisso', () => compromisso())}${bt(ic('editar') + 'Anotação', () => nota())}</div><div class="grid">`
     + caixa('Meu horário', l.length ? l.map(x => horario(x, d)).join('') : vazio('Dia livre.'))
-    + caixa('Tarefas de hoje', tar.length ? tar.map(linhaTarefa).join('') : vazio('Nada pendente. 🎉'))
+    + caixa('Tarefas de hoje', tar.length ? tar.map(linhaTarefa).join('') : vazio('Nada pendente por hoje.'))
     + caixa('Hábitos', hab.length ? hab.map(x => linhaHab(x, d)).join('') : vazio('Crie hábitos na aba Hábitos.'))
     + caixa('Água', `<div>${copos} de ${meta} copos</div><div class="bar"><i style="width:${Math.min(100, copos / meta * 100)}%"></i></div><div class="acts">${bt('− 1', () => { db.cfg['agua_' + d] = Math.max(0, copos - 1); commit(); })}${bt('+ 1 copo', () => { db.cfg['agua_' + d] = copos + 1; commit(); }, 'pri')}${bt('Meta', () => form('Meta de água', [{ k: 'metaAgua', t: 'Copos por dia', tipo: 'number', req: true }], { metaAgua: meta }, o => { db.cfg.metaAgua = o.metaAgua || 8; }))}</div>`)
     + caixa('Contagem regressiva', (datas.length ? datas.map(x => linha(`${esc(x.titulo)}<div class="small">${br(x.data)}</div>`, dias(d, x.data) + ' dias', () => contagem(x))).join('') : vazio('Adicione provas e prazos.')) + `<div class="acts">${bt('+ Data', () => contagem())}</div>`)
@@ -96,8 +96,8 @@ function vAgenda() {
   return `<div class="acts" style="margin-bottom:8px">${bt('‹ Semana', () => { dia = addDias(dia, -7); render(); })}${bt('Hoje', () => { dia = hoje(); mes = dia.slice(0, 7); render(); })}${bt('Semana ›', () => { dia = addDias(dia, 7); render(); })}</div><input type="date" id="irdia" value="${dia}" aria-label="Ir para a data">`
     + `<div class="chips" style="margin-top:8px">${[...Array(7)].map((_, i) => { const d = addDias(ini, i), n = db.compromissos.filter(c => c.data === d).length + db.tarefas.filter(t => !t.feita && t.data === d).length; return bt(`${DIAS[i].slice(0, 3)} ${d.slice(8)}${n ? ' •' + n : ''}`, () => { dia = d; render(); }, d === dia ? 'on' : ''); }).join('')}</div><div class="grid">` + calendario()
     + caixa(`${DIAS[dow(dia)]}, ${br(dia)}`, (linhaDoDia(dia).map(x => horario(x, dia)).join('') || vazio('Nada marcado.')) + db.tarefas.filter(t => t.data === dia).sort(ordem).map(linhaTarefa).join('') + `<div class="acts">${bt('+ Compromisso', () => compromisso(), 'pri')}${bt('+ Tarefa', () => tarefa())}</div>`)
-    + caixa('Rotina fixa', (db.rotina.length ? [...db.rotina].sort((a, b) => a.hora.localeCompare(b.hora)).map(r => linha(`${esc(r.titulo)}<div class="small">${(r.dias || []).map(i => DIAS[i].slice(0, 3)).join(', ')} · ${r.hora}${r.fim ? '–' + r.fim : ''}${r.de ? ' · desde ' + br(r.de) : ''}${r.ate ? ' · até ' + br(r.ate) : ''}</div>`, '✏️', () => rotina(r))).join('') : vazio('Nenhum bloco ainda.')) + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}</div>`)
-    + caixa('Calendário da Samsung', vazio('Gera um arquivo com compromissos, tarefas e rotina, com alarmes. Abra o arquivo com o Calendário. Importar de novo pode duplicar.') + `<div class="acts">${bt('📅 Compromissos e prazos', () => exportar(false), 'pri')}${bt('Rotina semanal', () => exportar(true))}</div>`) + '</div>';
+    + caixa('Rotina fixa', (db.rotina.length ? [...db.rotina].sort((a, b) => a.hora.localeCompare(b.hora)).map(r => linha(`${esc(r.titulo)}<div class="small">${(r.dias || []).map(i => DIAS[i].slice(0, 3)).join(', ')} · ${r.hora}${r.fim ? '–' + r.fim : ''}${r.de ? ' · desde ' + br(r.de) : ''}${r.ate ? ' · até ' + br(r.ate) : ''}</div>`, ic('editar'), () => rotina(r))).join('') : vazio('Nenhum bloco ainda.')) + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}</div>`)
+    + caixa('Calendário da Samsung', vazio('Gera um arquivo com compromissos, tarefas e rotina, com alarmes. Abra o arquivo com o Calendário. Importar de novo pode duplicar.') + `<div class="acts">${bt(ic('calendario') + 'Compromissos e prazos', () => exportar(false), 'pri')}${bt('Rotina semanal', () => exportar(true))}</div>`) + '</div>';
 }
 function exportar(rot) {
   const h = hoje();
@@ -116,7 +116,7 @@ function vTarefas() {
 }
 function vHabitos() {
   const ult = [...Array(7)].map((_, i) => addDias(hoje(), i - 6));
-  return `<div class="acts" style="margin-bottom:12px">${bt('+ Hábito', () => habito(), 'pri')}</div>` + (db.habitos.length ? db.habitos.map(h => caixa(esc(h.titulo), `<div class="small">Sequência: ${sequencia(h)} 🔥 · ${taxa(h)}% nos últimos 30 dias</div><div class="chips">${ult.map(d => bt(`${DIAS[dow(d)].slice(0, 3)}<br>${h.feitos?.includes(d) ? '✅' : '⬜'}`, () => marcar(h, d))).join('')}</div><div class="acts">${bt('Editar', () => habito(h))}</div>`)).join('') : caixa('', vazio('Ex.: estudar 1 hora, treinar, ler, dormir cedo.')));
+  return `<div class="acts" style="margin-bottom:12px">${bt('+ Hábito', () => habito(), 'pri')}</div>` + (db.habitos.length ? db.habitos.map(h => caixa(esc(h.titulo), `<div class="small">Sequência: ${sequencia(h)} ${ic('fogo')} · ${taxa(h)}% nos últimos 30 dias</div><div class="chips">${ult.map(d => bt(`${DIAS[dow(d)].slice(0, 3)}<br>${h.feitos?.includes(d) ? '✅' : '⬜'}`, () => marcar(h, d))).join('')}</div><div class="acts">${bt('Editar', () => habito(h))}</div>`)).join('') : caixa('', vazio('Ex.: estudar 1 hora, treinar, ler, dormir cedo.')));
 }
 function vFoco() {
   const ult = [...Array(7)].map((_, i) => addDias(hoje(), i - 6));
@@ -135,12 +135,12 @@ function resumo() {
   return caixa('Meus últimos 7 dias', linha('Tarefas concluídas', db.tarefas.filter(t => t.feita >= ini && t.feita).length) + linha('Minutos de foco', db.focos.filter(f => f.data >= ini).reduce((a, f) => a + f.min, 0)) + linha('Hábitos marcados', db.habitos.reduce((a, h) => a + (h.feitos || []).filter(d => d >= ini).length, 0)));
 }
 function vMais() {
-  return '<div class="grid">' + faculdade() + resumo() + caixa('Anotações', (db.notas.length ? [...db.notas].reverse().map(n => linha(`${esc(n.titulo)}<div class="small">${esc((n.texto || '').slice(0, 90))}</div>`, '✏️', () => nota(n))).join('') : vazio('Nenhuma anotação.')) + `<div class="acts">${bt('+ Anotação', () => nota())}</div>`)
+  return '<div class="grid">' + faculdade() + resumo() + caixa('Anotações', (db.notas.length ? [...db.notas].reverse().map(n => linha(`${esc(n.titulo)}<div class="small">${esc((n.texto || '').slice(0, 90))}</div>`, ic('editar'), () => nota(n))).join('') : vazio('Nenhuma anotação.')) + `<div class="acts">${bt('+ Anotação', () => nota())}</div>`)
     + caixa('Ajuda', `<details><summary>Como usar</summary><p>“Hoje” mostra o horário, as tarefas e os hábitos do dia. Em “Agenda” você muda a rotina. Toque em qualquer item para editar ou excluir.</p></details><details><summary>Avisos no celular</summary><p>O app não avisa fechado. Na Agenda, exporte para o Calendário da Samsung, que toca os alarmes.</p></details><details><summary>Seus dados</summary><p>Ficam cifrados com sua senha. Faça backup todo mês.</p></details>`)
     + vAjustesBase() + '</div>';
 }
 function limpar() { dia = hoje(); setTimeout(registraFoco); Object.keys(db.cfg).filter(k => k.startsWith('agua_') && k.slice(5) < addDias(hoje(), -60)).forEach(k => delete db.cfg[k]); }
 /* atualiza o "agora" a cada minuto */
 setInterval(() => { if (!locked && tab === 'hoje' && !$('#dlg').open) render(); }, 60000);
-iniciar({ id: 'meudia', nome: 'Meu Dia', logo: '☀️', colecoes: ['rotina', 'compromissos', 'tarefas', 'habitos', 'datas', 'notas', 'focos', 'atalhos', 'materias'], aoAbrir: limpar,
-  telas: [{ id: 'hoje', nome: 'Hoje', icone: '☀️', titulo: 'Meu Dia', ver: vHoje }, { id: 'agenda', nome: 'Agenda', icone: '🗓️', ver: vAgenda }, { id: 'tarefas', nome: 'Tarefas', icone: '✅', ver: vTarefas }, { id: 'habitos', nome: 'Hábitos', icone: '🔥', ver: vHabitos }, { id: 'foco', nome: 'Foco', icone: '⏱️', ver: vFoco }, { id: 'mais', nome: 'Mais', icone: '⚙️', ver: vMais }] });
+iniciar({ id: 'meudia', nome: 'Meu Dia', logo: 'sol', colecoes: ['rotina', 'compromissos', 'tarefas', 'habitos', 'datas', 'notas', 'focos', 'atalhos', 'materias'], aoAbrir: limpar,
+  telas: [{ id: 'hoje', nome: 'Hoje', icone: 'sol', titulo: 'Meu Dia', ver: vHoje }, { id: 'agenda', nome: 'Agenda', icone: 'calendario', ver: vAgenda }, { id: 'tarefas', nome: 'Tarefas', icone: 'tarefa', ver: vTarefas }, { id: 'habitos', nome: 'Hábitos', icone: 'fogo', ver: vHabitos }, { id: 'foco', nome: 'Foco', icone: 'relogio', ver: vFoco }, { id: 'mais', nome: 'Mais', icone: 'ajustes', ver: vMais }] });
