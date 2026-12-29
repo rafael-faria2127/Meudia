@@ -86,6 +86,18 @@ async function senhaPelaDigital() {
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, k, unb64(o.data)));
 }
 
+/* oferece a digital logo depois de entrar com a senha */
+async function ofereceDigital() {
+  const nao = K() + '_digital_nao';
+  if (ler(BIO()) || localStorage.getItem(nao) || location.protocol !== 'https:') return;
+  const tem = await window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.().catch(() => false);
+  const d = $('#dlg'); if (!tem || locked || d.open) return;
+  d.innerHTML = '<h2>Entrar com a digital?</h2><p class="small">Na próxima vez, é só tocar o dedo. Quem souber o PIN ou o desenho da tela do celular também consegue entrar.</p><div class="acts"><button type="button" data-n>Agora não</button><button type="button" class="pri" data-s>Ativar digital</button></div>';
+  d.querySelector('[data-n]').onclick = () => { localStorage.setItem(nao, '1'); d.close(); };
+  d.querySelector('[data-s]').onclick = () => { d.close(); ativarDigital(); };
+  d.showModal();
+}
+
 /* ---------- bloqueio ---------- */
 function bloquear() {
   if (!SEGURO) return;
@@ -112,12 +124,12 @@ function bloquear() {
       if (novo) { db = Object.assign(blank(), stored() || {}); salt = crypto.getRandomValues(new Uint8Array(16)); key = await makeKey(pass, salt); secret = pass; await save(); }
       else await abreCom(pass);
     } catch (x) { b.disabled = false; if (++tries >= 5) waitUntil = Date.now() + 30000 * (tries - 4); return erro('Senha incorreta.'); }
-    entrar();
+    entrar(); ofereceDigital();
   };
   const g = el.querySelector('#dig');
   if (g) g.onclick = async () => { try { await abreCom(await senhaPelaDigital()); } catch (x) { return erro('Não consegui ler a digital. Use a senha.'); } entrar(); };
   const f = el.querySelector('#forgot');
-  if (f) f.onclick = () => { if (confirm('Sem a senha não dá para ler os dados. Apagar TUDO deste aparelho e criar outra senha?')) { ['', '_digital', '_base'].forEach(x => localStorage.removeItem(K() + x)); bloquear(); } };
+  if (f) f.onclick = () => { if (confirm('Sem a senha não dá para ler os dados. Apagar TUDO deste aparelho e criar outra senha?')) { ['', '_digital', '_digital_nao', '_base'].forEach(x => localStorage.removeItem(K() + x)); bloquear(); } };
 }
 
 /* ---------- janelas e formulários ---------- */

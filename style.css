@@ -113,3 +113,4 @@ dialog h2{font-size:18px}
 .quick.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
 .valor{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
 .mapa{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;margin:8px 0}.mapa i{border-radius:3px;background:var(--line)}.mapa i.on{background:var(--pri)}.mapa i.f{opacity:.35}
+#lock #dig{background:#fff;color:#0d1b33;border-color:#fff;font-weight:700;min-height:52px}
