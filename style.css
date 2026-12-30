@@ -114,3 +114,5 @@ dialog h2{font-size:18px}
 .valor{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
 .mapa{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;margin:8px 0}.mapa i{border-radius:3px;background:var(--line)}.mapa i.on{background:var(--pri)}.mapa i.f{opacity:.35}
 #lock #dig{background:#fff;color:#0d1b33;border-color:#fff;font-weight:700;min-height:52px}
+
+.janela{padding:12px 0;border-bottom:1px solid var(--line)}.janela:last-child{border:0}.janela p{margin:6px 0 8px;font-size:14px}.janela .acts button{min-height:48px}

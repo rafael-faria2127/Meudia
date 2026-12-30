@@ -203,6 +203,7 @@ function ics(eventos) {
     linhas.push('BEGIN:VEVENT', 'UID:' + e.id + '@' + CFG.id, 'DTSTAMP:' + carimbo, 'SUMMARY:' + t(e.titulo));
     if (e.hora) { const fim = e.fim && e.fim > e.hora ? e.fim : (String(Math.min(23, +e.hora.slice(0, 2) + 1)).padStart(2, '0') + e.hora.slice(2)); linhas.push(`DTSTART:${dt(e.data)}T${hr(e.hora)}`, `DTEND:${dt(e.data)}T${hr(fim)}`); }
     else linhas.push('DTSTART;VALUE=DATE:' + dt(e.data), 'DTEND;VALUE=DATE:' + dt(addDias(e.data, 1)));
+    if (e.fora?.length) linhas.push('EXDATE:' + e.fora.map(d => dt(d) + 'T' + hr(e.hora)).join(','));
     if (e.semanal?.length) linhas.push('RRULE:FREQ=WEEKLY;BYDAY=' + e.semanal.map(i => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][i]).join(',') + (e.ate ? ';UNTIL=' + dt(e.ate) + 'T235959' : ''));
     linhas.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + t(e.titulo), 'TRIGGER:' + (e.hora ? '-PT' + (e.aviso ?? 30) + 'M' : '-PT15H'), 'END:VALARM', 'END:VEVENT');
   });
