@@ -36,13 +36,23 @@ function reservar(j, sempre) {
 /* ---------- feriados, recesso e dias fora do normal ---------- */
 const ehAula = x => x.tipo === 'faculdade' || (/faculdade|itapira|\(van\)/i.test(x.titulo) && !/academia/i.test(x.titulo));
 const ehTrabalho = x => x.tipo === 'trabalho' || /trabalho|almo[cç]o/i.test(x.titulo);
+/* Calendário Acadêmico 2027 da Fatec Itapira (aprovado em 08/12/2026) */
+const LETIVO = [['2027-02-15', '2027-06-23'], ['2027-08-02', '2027-12-13']];
+const SEM_AULA = { '03-26': 'Paixão de Cristo', '03-27': 'Emenda da Paixão de Cristo', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '05-13': 'Festa de São Benedito (Itapira)', '05-27': 'Corpus Christi', '05-28': 'Emenda de Corpus Christi', '05-29': 'Emenda de Corpus Christi', '09-06': 'Emenda da Independência', '09-07': 'Independência', '09-08': 'Padroeira de Itapira', '10-11': 'Emenda de Nossa Senhora Aparecida', '10-12': 'Nossa Senhora Aparecida', '10-15': 'Dia do Professor', '11-01': 'Emenda de Finados', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra' };
+/* sábados que repõem outro dia da semana (1 = segunda) */
+const REPOSICAO = { '02-20': 5, '02-27': 4, '03-06': 1, '03-13': 2, '03-20': 3, '04-03': 4, '04-10': 5, '04-24': 3, '05-08': 4, '05-15': 5, '06-05': 4, '06-12': 5, '08-21': 1, '08-28': 2, '09-04': 3, '09-11': 4, '09-18': 5, '10-02': 1, '10-09': 2, '10-16': 3, '10-23': 5, '11-06': 1, '11-13': 2, '11-27': 1, '12-04': 2 };
+const semAulaFatec = d => d.startsWith('2027') ? SEM_AULA[d.slice(5)] || '' : '';
+const emFerias = d => d >= '2026-12-09' && d <= '2027-12-31' && !LETIVO.some(([a, b]) => d >= a && d <= b);
+const letivo = d => d.startsWith('2027') && !emFerias(d) && !semAulaFatec(d);
+const calendarioFatec = () => { const h = hoje(), t = LETIVO.find(([, b]) => b >= h), prox = [...Array(370)].map((_, i) => addDias(h, i)).filter(d => semAulaFatec(d) && !emFerias(d)).slice(0, 4); return caixa('Calendário Fatec 2027', (t ? linha(t[0] > h ? 'Aulas começam' : 'Aulas terminam', br(t[0] > h ? t[0] : t[1])) : '') + prox.map(d => linha(`${esc(semAulaFatec(d))}<div class="small">${br(d)}</div>`, 'sem aula')).join('')); };
+
 /* guardados em cfg para um aparelho com versão antiga não apagar na sincronização */
 const periodos = () => Object.keys(db.cfg).filter(k => k.startsWith('rec_')).map(k => db.cfg[k]);
 const periodo = (d, tipo) => periodos().find(r => r.tipo === tipo && r.de <= d && d <= (r.ate || r.de));
 const feriadoEm = d => feriadoDe(d) || periodo(d, 'feriado')?.titulo || '';
 const respostaDe = d => db.cfg['dia_' + d];
 /* sem resposta: feriado e recesso já tiram a aula; o trabalho só sai se ele disser que não vai */
-const temAula = d => { const r = respostaDe(d); return r?.aula ? r.aula === 'sim' : !feriadoEm(d) && !periodo(d, 'recesso'); };
+const temAula = d => { const r = respostaDe(d); return r?.aula ? r.aula === 'sim' : !feriadoEm(d) && !periodo(d, 'recesso') && !emFerias(d) && !semAulaFatec(d); };
 function ajustaDia(d, l) {
   const r = respostaDe(d);
   if (!temAula(d)) l = l.filter(x => !(x.rot && ehAula(x)));
@@ -52,6 +62,8 @@ function ajustaDia(d, l) {
     const dia = [1, 2, 3, 4, 5].find(n => db.rotina.some(x => vale(x) && x.dias?.includes(n)));
     l = l.concat(db.rotina.filter(x => vale(x) && x.dias?.includes(dia)).map(x => ({ ...x, id: 'extra-aula-' + x.id, rot: true })));
   }
+  /* aula em horário diferente (sábado de reposição, por exemplo) */
+  if (r?.aula === 'sim' && r.aIni && r.aFim > r.aIni) l = l.filter(x => !(x.rot && ehAula(x))).concat({ id: 'extra-aula', titulo: 'Faculdade', hora: r.aIni, fim: r.aFim, tipo: 'faculdade', rot: true });
   if (r?.trab === 'nao') l = l.filter(x => !(x.rot && ehTrabalho(x)));
   if (r?.extra) l = l.concat({ id: 'extra-servico', titulo: r.extra === 'empresa' ? 'Extra na empresa' : 'Extra em outro lugar', hora: r.eIni, fim: r.eFim, tipo: 'trabalho', rot: true });
   return l;
@@ -61,8 +73,9 @@ function duvida(d) {
   if (!db.rotina.length || respostaDe(d)) return '';
   const w = dow(d), f = feriadoEm(d);
   if (f && w) return `Feriado: ${f}. Vai trabalhar? Tem algum extra?`;
-  if (periodo(d, 'recesso') && w > 0 && w < 6) return '';
+  if ((periodo(d, 'recesso') || emFerias(d)) && w > 0 && w < 6) return '';
   if (w === 6 && feriadoEm(addDias(d, -1))) return 'Sábado depois de feriado: tem aula? Tem serviço extra?';
+  if (w === 6 && letivo(d)) { const n = REPOSICAO[d.slice(5)]; return `Sábado letivo na Fatec${n ? ` (reposição de ${DIAS[n].toLowerCase()})` : ''}: você tem aula? Tem serviço extra?`; }
   if (w === 0 || w === 6) return 'Fim de semana: tem serviço extra na empresa ou fora?';
   if ((w === 5 && feriadoEm(addDias(d, -1))) || (w === 1 && feriadoEm(addDias(d, 1)))) return 'Emenda de feriado: vai ter aula e trabalho?';
   return '';
@@ -73,9 +86,10 @@ function perguntar(d) {
   form(br(d), [
     { k: 'trab', t: 'Vou trabalhar no horário normal?', tipo: 'select', op: sn },
     { k: 'aula', t: 'Vai ter aula?', tipo: 'select', op: sn },
+    { k: 'aIni', t: 'Aula começa (vazio = horário normal)', tipo: 'time' }, { k: 'aFim', t: 'Aula termina', tipo: 'time' },
     { k: 'extra', t: 'Serviço extra', tipo: 'select', op: [['', 'Não tenho'], ['empresa', 'Sim, na empresa'], ['fora', 'Sim, em outro lugar']] },
     { k: 'eIni', t: 'Extra começa', tipo: 'time' }, { k: 'eFim', t: 'Extra termina', tipo: 'time' }
-  ], r || { trab: w && feriadoEm(d) ? 'nao' : 'sim', aula: db.rotina.some(x => ehAula(x) && x.dias?.includes(w)) && temAula(d) ? 'sim' : 'nao', extra: '' }, o => {
+  ], r || { trab: w && feriadoEm(d) ? 'nao' : 'sim', aula: (db.rotina.some(x => ehAula(x) && x.dias?.includes(w)) || (w === 6 && letivo(d))) && temAula(d) ? 'sim' : 'nao', extra: '' }, o => {
     if (o.extra && !(o.eIni && o.eFim > o.eIni)) { alert('Informe o começo e o fim do serviço extra.'); return false; }
     db.cfg['dia_' + d] = o;
   }, r ? () => { delete db.cfg['dia_' + d]; } : undefined);
