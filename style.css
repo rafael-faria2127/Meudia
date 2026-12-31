@@ -116,3 +116,4 @@ dialog h2{font-size:18px}
 #lock #dig{background:#fff;color:#0d1b33;border-color:#fff;font-weight:700;min-height:52px}
 
 .janela{padding:12px 0;border-bottom:1px solid var(--line)}.janela:last-child{border:0}.janela p{margin:6px 0 8px;font-size:14px}.janela .acts button{min-height:48px}
+.acts.bkp button{flex:1 1 40%}.acts.bkp button:last-child{flex-basis:100%}

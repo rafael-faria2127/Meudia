@@ -176,7 +176,11 @@ const grafico = (pares, fmt) => { if (!pares.some(p => p[1])) return vazio('O gr
 
 /* ---------- arquivos: backup, agenda, planilha ---------- */
 function baixar(nome, texto, tipo) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-async function backup() { baixar(`${CFG.id}-backup-${hoje()}.json`, JSON.stringify(SEGURO ? await lacrar(db) : db), 'application/json'); db.cfg.ultimoBackup = hoje(); commit(); }
+async function backup(aberto) {
+  if (aberto === true && !confirm('Sem senha, qualquer pessoa que pegar o arquivo consegue ler os seus dados. Exportar assim?')) return;
+  const cifrar = SEGURO && aberto !== true;
+  baixar(`${CFG.id}-backup-${hoje()}${SEGURO && !cifrar ? '-sem-senha' : ''}.json`, JSON.stringify(cifrar ? await lacrar(db) : db), 'application/json'); db.cfg.ultimoBackup = hoje(); commit();
+}
 const validar = o => o && typeof o === 'object' && (!o.app || o.app === CFG.id) && CFG.colecoes.some(c => Array.isArray(o[c])) && CFG.colecoes.every(c => !o[c] || (Array.isArray(o[c]) && o[c].every(x => x && /^[\w-]+$/.test(x.id))));
 function importar(o) {
   if (!validar(o)) return alert(`Este arquivo não é um backup do app ${CFG.nome}.`);
@@ -216,7 +220,7 @@ function csv(nome, linhas) { const c = v => { let s = String(v ?? ''); if (/^[=+
 function vAjustesBase() {
   const b = db.cfg.ultimoBackup;
   return caixa('Conta Google e sincronização', window.nuvemCaixa ? window.nuvemCaixa() : vazio('Disponível quando o app estiver publicado.'))
-    + caixa('Backup', vazio(b ? `Último backup ${quando(b)} (${br(b)}).` : 'Você ainda não fez backup.') + `<div class="acts">${bt('Exportar backup', backup, 'pri')}${bt('Importar arquivo', () => { picking = Date.now(); $('#arq').click(); })}</div>` + vazio(SEGURO ? 'O backup sai protegido pela sua senha.' : 'Este modo de abrir não permite senha: o backup sai sem proteção.'))
+    + caixa('Backup', vazio(b ? `Último backup ${quando(b)} (${br(b)}).` : 'Você ainda não fez backup.') + `<div class="acts${SEGURO ? ' bkp' : ''}">${SEGURO ? bt('Exportar com senha', () => backup(), 'pri') + bt('Exportar sem senha', () => backup(true)) : bt('Exportar backup', () => backup(), 'pri')}${bt('Importar arquivo', () => { picking = Date.now(); $('#arq').click(); })}</div>` + vazio(SEGURO ? 'Com senha, o arquivo só abre com a sua senha. Sem senha, qualquer pessoa consegue ler.' : 'Este modo de abrir não permite senha: o backup sai sem proteção.'))
     + caixa('Segurança', SEGURO ? vazio('Bloqueia ao fechar, atualizar ou após o tempo sem uso.') + `<div class="acts">${[5, 10].map(m => bt(((db.cfg.min || 5) === m ? '✓ ' : '') + m + ' min', () => { db.cfg.min = m; commit(); })).join('')}</div><div class="acts">${window.PublicKeyCredential && location.protocol === 'https:' ? (ler(BIO()) ? bt('Desativar digital', () => { localStorage.removeItem(BIO()); render(); }) : bt('Ativar digital', ativarDigital)) : ''}${bt('Trocar senha', trocarSenha)}${bt('Bloquear agora', bloquear)}</div>` : vazio('Senha indisponível neste modo. No endereço publicado ela é exigida.'))
     + caixa('Aparência', `<div class="acts">${[['', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, n]) => bt(((db.cfg.tema || '') === v ? '✓ ' : '') + n, () => { db.cfg.tema = v; commit(); })).join('')}</div>`)
     + webCaixa() + caixa('Instalar no celular', vazio('No Chrome do Android: menu ⋮ → “Adicionar à tela inicial” ou “Instalar app”.'));
