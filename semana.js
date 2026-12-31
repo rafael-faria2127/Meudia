@@ -33,6 +33,68 @@ function reservar(j, sempre) {
   db.rotina.push({ id: uid(), titulo: 'Estudo', uso: 'estudo', net: j.net ? 'sim' : 'nao', caderno: j.caderno ? 'sim' : 'nao', dias: [dow(j.d)], hora: emHora(ini), fim: emHora(fim), de: j.d, ate: sempre ? '' : j.d });
   commit(); toast(`Estudo marcado: ${emHora(ini)}–${emHora(fim)}`);
 }
+/* ---------- feriados, recesso e dias fora do normal ---------- */
+const ehAula = x => x.tipo === 'faculdade' || (/faculdade|itapira|\(van\)/i.test(x.titulo) && !/academia/i.test(x.titulo));
+const ehTrabalho = x => x.tipo === 'trabalho' || /trabalho|almo[cç]o/i.test(x.titulo);
+/* guardados em cfg para um aparelho com versão antiga não apagar na sincronização */
+const periodos = () => Object.keys(db.cfg).filter(k => k.startsWith('rec_')).map(k => db.cfg[k]);
+const periodo = (d, tipo) => periodos().find(r => r.tipo === tipo && r.de <= d && d <= (r.ate || r.de));
+const feriadoEm = d => feriadoDe(d) || periodo(d, 'feriado')?.titulo || '';
+const respostaDe = d => db.cfg['dia_' + d];
+/* sem resposta: feriado e recesso já tiram a aula; o trabalho só sai se ele disser que não vai */
+const temAula = d => { const r = respostaDe(d); return r?.aula ? r.aula === 'sim' : !feriadoEm(d) && !periodo(d, 'recesso'); };
+function ajustaDia(d, l) {
+  const r = respostaDe(d);
+  if (!temAula(d)) l = l.filter(x => !(x.rot && ehAula(x)));
+  else if (r?.aula === 'sim' && !l.some(x => x.rot && ehAula(x))) {
+    /* sábado letivo ou reposição: copia o horário de aula de um dia normal */
+    const vale = x => ehAula(x) && (!x.de || x.de <= d) && (!x.ate || x.ate >= d);
+    const dia = [1, 2, 3, 4, 5].find(n => db.rotina.some(x => vale(x) && x.dias?.includes(n)));
+    l = l.concat(db.rotina.filter(x => vale(x) && x.dias?.includes(dia)).map(x => ({ ...x, id: 'extra-aula-' + x.id, rot: true })));
+  }
+  if (r?.trab === 'nao') l = l.filter(x => !(x.rot && ehTrabalho(x)));
+  if (r?.extra) l = l.concat({ id: 'extra-servico', titulo: r.extra === 'empresa' ? 'Extra na empresa' : 'Extra em outro lugar', hora: r.eIni, fim: r.eFim, tipo: 'trabalho', rot: true });
+  return l;
+}
+/* o que precisa de confirmação naquele dia */
+function duvida(d) {
+  if (!db.rotina.length || respostaDe(d)) return '';
+  const w = dow(d), f = feriadoEm(d);
+  if (f && w) return `Feriado: ${f}. Vai trabalhar? Tem algum extra?`;
+  if (periodo(d, 'recesso') && w > 0 && w < 6) return '';
+  if (w === 6 && feriadoEm(addDias(d, -1))) return 'Sábado depois de feriado: tem aula? Tem serviço extra?';
+  if (w === 0 || w === 6) return 'Fim de semana: tem serviço extra na empresa ou fora?';
+  if ((w === 5 && feriadoEm(addDias(d, -1))) || (w === 1 && feriadoEm(addDias(d, 1)))) return 'Emenda de feriado: vai ter aula e trabalho?';
+  return '';
+}
+function perguntar(d) {
+  const r = respostaDe(d), w = dow(d);
+  const sn = [['sim', 'Sim'], ['nao', 'Não']];
+  form(br(d), [
+    { k: 'trab', t: 'Vou trabalhar no horário normal?', tipo: 'select', op: sn },
+    { k: 'aula', t: 'Vai ter aula?', tipo: 'select', op: sn },
+    { k: 'extra', t: 'Serviço extra', tipo: 'select', op: [['', 'Não tenho'], ['empresa', 'Sim, na empresa'], ['fora', 'Sim, em outro lugar']] },
+    { k: 'eIni', t: 'Extra começa', tipo: 'time' }, { k: 'eFim', t: 'Extra termina', tipo: 'time' }
+  ], r || { trab: w && feriadoEm(d) ? 'nao' : 'sim', aula: db.rotina.some(x => ehAula(x) && x.dias?.includes(w)) && temAula(d) ? 'sim' : 'nao', extra: '' }, o => {
+    if (o.extra && !(o.eIni && o.eFim > o.eIni)) { alert('Informe o começo e o fim do serviço extra.'); return false; }
+    db.cfg['dia_' + d] = o;
+  }, r ? () => { delete db.cfg['dia_' + d]; } : undefined);
+}
+function confirmarCaixa() {
+  const l = [...Array(8)].map((_, i) => addDias(hoje(), i)).map(d => [d, duvida(d)]).filter(x => x[1]).slice(0, 3);
+  return l.length ? caixa('Preciso confirmar com você', l.map(([d, t]) => linha(`${d === hoje() ? '<span class="tag warn">hoje</span> ' : ''}${br(d)}<div class="small">${esc(t)}</div>`, 'Responder', () => perguntar(d))).join('')) : '';
+}
+function periodoForm(p) {
+  form(p ? 'Editar período' : 'Recesso ou feriado', [
+    { k: 'titulo', t: 'Nome', req: true }, { k: 'tipo', t: 'É', tipo: 'select', op: [['recesso', 'Recesso ou férias (sem aula)'], ['feriado', 'Feriado local ou remanejado']] },
+    { k: 'de', t: 'Começa', tipo: 'date', req: true }, { k: 'ate', t: 'Termina (vazio = um dia)', tipo: 'date' }
+  ], p || { tipo: 'recesso', de: hoje() }, o => {
+    if (o.ate && o.ate < o.de) [o.de, o.ate] = [o.ate, o.de];
+    const id = p?.id || uid(); db.cfg['rec_' + id] = { ...o, id };
+  }, p ? () => { delete db.cfg['rec_' + p.id]; } : undefined);
+}
+const periodosCaixa = () => caixa('Recessos e feriados do calendário', (periodos().filter(r => (r.ate || r.de) >= hoje()).sort((a, b) => a.de.localeCompare(b.de)).map(r => linha(`${esc(r.titulo)}<div class="small">${br(r.de)}${r.ate && r.ate !== r.de ? ' a ' + br(r.ate) : ''} · ${r.tipo === 'feriado' ? 'feriado' : 'sem aula'}</div>`, ic('editar'), () => periodoForm(r))).join('') || vazio('Cadastre recessos, férias e feriados do calendário acadêmico.')) + `<div class="acts">${bt('+ Período', () => periodoForm(), 'pri')}${bt('Este dia é diferente', () => perguntar(dia))}</div>`);
+
 /* muda um bloco só naquele dia, sem mexer no resto da semana */
 function soNoDia(id, d) {
   const r = db.rotina.find(x => x.id === id), e = r.exc?.[d] || {};
@@ -42,6 +104,7 @@ function soNoDia(id, d) {
   });
 }
 function mudarBloco(id, d) {
+  if (id.startsWith('extra-')) return perguntar(d);
   const r = db.rotina.find(x => x.id === id), dl = $('#dlg'); if (!r) return;
   const mudado = r.exc?.[d];
   dl.innerHTML = `<h2>${esc(r.titulo)}</h2><p class="small">O que você quer mudar?</p><div class="acts"><button type="button" class="pri" data-d>Só ${br(d)}</button><button type="button" data-s>Toda semana</button></div>${mudado ? '<div class="acts"><button type="button" data-v>Voltar ao normal neste dia</button></div>' : ''}<div class="acts"><button type="button" data-x>Fechar</button></div>`;
@@ -120,10 +183,10 @@ function vSemana() {
   const planejado = d => linhaDoDia(d).filter(x => x.uso === 'estudo' && x.hora).reduce((a, x) => { const [i, f] = intervalo(x); return a + f - i; }, 0);
   const plan = prox.reduce((a, d) => a + planejado(d), 0), livre = prox.reduce((a, d) => a + janelasDe(d).reduce((s, j) => s + j.min, 0), 0);
   const blocos = linhaDoDia(diaSem).filter(x => x.rot), jan = janelasDe(diaSem);
-  return caixa('Próximos 7 dias', `<div class="chips">${prox.map(d => bt(`${d === hoje() ? 'Hoje' : DIAS[dow(d)].slice(0, 3)} ${d.slice(8)}`, () => { diaSem = d; render(); }, d === diaSem ? 'on' : '')).join('')}</div>` + linha('Estudo marcado', plan ? duracao(plan) : 'nada ainda') + linha('Tempo livre que ainda dá para usar', db.rotina.length ? duracao(livre) : '—'))
+  return confirmarCaixa() + caixa('Próximos 7 dias', `<div class="chips">${prox.map(d => bt(`${d === hoje() ? 'Hoje' : DIAS[dow(d)].slice(0, 3)} ${d.slice(8)}`, () => { diaSem = d; render(); }, d === diaSem ? 'on' : '')).join('')}</div>` + linha('Estudo marcado', plan ? duracao(plan) : 'nada ainda') + linha('Tempo livre que ainda dá para usar', db.rotina.length ? duracao(livre) : '—'))
     + contaDoDia(diaSem)
     + caixa(`Quando dá para estudar · ${diaSem === hoje() ? 'hoje' : DIAS[dow(diaSem)].toLowerCase()}`, jan.length ? jan.map(cartaoJanela).join('') : vazio(db.rotina.length ? 'Nenhuma janela livre neste dia.' : 'Monte sua semana para ver as janelas.'))
     + caixa('Agenda do dia', (blocos.length ? blocos.map(x => linha(`${x.uso === 'estudo' ? '<span class="tag ok">estudo</span> ' : ''}${esc(x.titulo)}<div class="small">${x.hora}${x.fim ? '–' + x.fim : ''}${x.mudou ? ' · mudado neste dia' : ''}</div>`, ic('editar'), () => mudarBloco(x.id, diaSem))).join('') : vazio('Nenhum bloco neste dia.'))
       + db.rotina.filter(r => valeRot(r, diaSem) && r.exc?.[diaSem]?.off).map(r => linha(`<s>${esc(r.titulo)}</s><div class="small">cancelado neste dia</div>`, 'desfazer', () => { delete r.exc[diaSem]; commit(); })).join('')
-      + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}${bt('Montar minha semana', montarSemana)}</div>`);
+      + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}${bt('Montar minha semana', montarSemana)}</div><div class="acts">${bt('Este dia é diferente', () => perguntar(diaSem))}</div>`);
 }

@@ -1,4 +1,4 @@
-const C='meudia-v13',F=["./", "index.html", "style.css", "base.js", "web.js", "nuvem.js", "app.js", "semana.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",'instalar.js'];
+const C='meudia-v14',F=["./", "index.html", "style.css", "base.js", "web.js", "nuvem.js", "app.js", "semana.js", "manifest.webmanifest", "icon-192.png", "icon-512.png",'instalar.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('meudia-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
