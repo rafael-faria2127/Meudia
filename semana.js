@@ -34,8 +34,8 @@ function reservar(j, sempre) {
   commit(); toast(`Estudo marcado: ${emHora(ini)}–${emHora(fim)}`);
 }
 /* ---------- feriados, recesso e dias fora do normal ---------- */
-const ehAula = x => x.tipo === 'faculdade' || (/faculdade|itapira|\(van\)/i.test(x.titulo) && !/academia/i.test(x.titulo));
-const ehTrabalho = x => x.tipo === 'trabalho' || /trabalho|almo[cç]o/i.test(x.titulo);
+const ehAula = x => x.uso === 'estudo' ? false : x.tipo === 'faculdade' || (/faculdade|itapira|\(van\)/i.test(x.titulo) && !/academia/i.test(x.titulo));
+const ehTrabalho = x => x.uso === 'estudo' ? false : x.tipo === 'trabalho' || /trabalho|almo[cç]o/i.test(x.titulo);
 /* Calendário Acadêmico 2027 da Fatec Itapira (aprovado em 08/12/2026) */
 const LETIVO = [['2027-02-15', '2027-06-23'], ['2027-08-02', '2027-12-13']];
 const SEM_AULA = { '03-26': 'Paixão de Cristo', '03-27': 'Emenda da Paixão de Cristo', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '05-13': 'Festa de São Benedito (Itapira)', '05-27': 'Corpus Christi', '05-28': 'Emenda de Corpus Christi', '05-29': 'Emenda de Corpus Christi', '09-06': 'Emenda da Independência', '09-07': 'Independência', '09-08': 'Padroeira de Itapira', '10-11': 'Emenda de Nossa Senhora Aparecida', '10-12': 'Nossa Senhora Aparecida', '10-15': 'Dia do Professor', '11-01': 'Emenda de Finados', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra' };
@@ -185,6 +185,64 @@ function melhorHora() {
 const avisoSemRede = () => { const j = janelasDe(hoje()).find(x => !x.net && x.a > agoraMin()); return j ? `<p class="small warn">Às ${emHora(j.a)} você fica sem internet: antes disso, abra o Aprova e salve o que for usar.</p>` : ''; };
 const estudoHoje = () => { if (!db.rotina.length) return ''; const l = janelasDe(hoje()); return caixa('Tempo para estudar', (l.length ? l.slice(0, 3).map(j => linha(`${emHora(j.a)}–${emHora(j.b)} · ${duracao(j.min)}<div class="small">${esc(j.nome)} · ${condicao(j)}</div>`, selo(j)[0])).join('') : vazio('Nenhuma janela livre no resto do dia.')) + avisoSemRede() + `<div class="acts">${bt('Ver minha semana', () => ir('foco'))}</div>`); };
 
+/* ---------- plano sugerido: o que fazer em cada janela ---------- */
+const prioridades = () => Object.keys(db.cfg).filter(k => k.startsWith('pri_')).map(k => db.cfg[k]);
+const fase = d => emFerias(d) ? 'ferias' : 'aulas';
+/* distribui as prioridades pelos próximos 7 dias, sem passar do teto do dia nem das vezes por semana */
+function planoSemana() {
+  const dias7 = [...Array(7)].map((_, i) => addDias(hoje(), i)), plano = {}, pris = prioridades(), teto = +db.cfg.teto || 180;
+  /* "vezes por semana" vale para quaisquer 7 dias seguidos, contando o que já foi marcado */
+  const quantas = (t, d) => [...Array(7)].reduce((n, _, i) => { const x = addDias(d, -i); return n + linhaDoDia(x).filter(b => b.uso === 'estudo' && b.titulo === t).length + (plano[x] || []).filter(s => s.p.titulo === t).length; }, 0);
+  dias7.forEach(d => {
+    const feitos = linhaDoDia(d).filter(x => x.uso === 'estudo' && x.hora), hojeJa = new Set(feitos.map(x => x.titulo));
+    let total = feitos.reduce((a, x) => { const [i, f] = intervalo(x); return a + f - i; }, 0);
+    plano[d] = [];
+    /* sábado e domingo não sugere nada antes das 8h: sobra para dormir */
+    janelasDe(d).map(j => dow(d) % 6 ? j : { ...j, a: Math.max(j.a, 8 * 60) }).forEach(j => {
+      let ini = j.a;
+      while (total < teto) {
+        const livre = Math.min(j.b, 22 * 60 + (j.a >= 22 * 60 ? 120 : 0)) - ini;
+        const p = pris.filter(p => (!p.fase || p.fase === fase(d)) && (!p.de || p.de <= d) && (!p.ate || d <= p.ate)
+          && (p.net !== 'sim' || j.net) && (p.caderno !== 'sim' || j.caderno) && livre >= 15
+          && !hojeJa.has(p.titulo) && quantas(p.titulo, d) < (+p.vezes || 7) && (j.a < 22 * 60 || p.leve === 'sim'))
+          .sort((a, b) => (+b.peso || 1) / (1 + quantas(b.titulo, d)) - (+a.peso || 1) / (1 + quantas(a.titulo, d)))[0];
+        if (!p) break;
+        const min = Math.min(Math.max(15, +p.min || 25), livre, teto - total);
+        if (min < 15) break;
+        plano[d].push({ ...j, a: ini, b: ini + min, min, p });
+        hojeJa.add(p.titulo); total += min; ini += min + 10;
+      }
+    });
+  });
+  return plano;
+}
+function marcarSugestao(s) {
+  db.rotina.push({ id: uid(), titulo: s.p.titulo, uso: 'estudo', net: s.net ? 'sim' : 'nao', caderno: s.caderno ? 'sim' : 'nao', dias: [dow(s.d)], hora: emHora(s.a), fim: emHora(s.b), de: s.d, ate: s.d });
+}
+function prioridadeForm(p) {
+  form(p ? 'Editar prioridade' : 'Nova prioridade', [
+    { k: 'titulo', t: 'O que fazer', req: true }, { k: 'dica', t: 'Como fazer (opcional)' },
+    { k: 'min', t: 'Minutos de cada vez', tipo: 'number', req: true }, { k: 'vezes', t: 'Vezes por semana', tipo: 'number', req: true },
+    { k: 'peso', t: 'Importância', tipo: 'select', op: [['3', 'Alta'], ['2', 'Média'], ['1', 'Baixa']] },
+    { k: 'fase', t: 'Quando', tipo: 'select', op: [['', 'Sempre'], ['ferias', 'Só nas férias'], ['aulas', 'Só no período de aulas']] },
+    { k: 'net', t: 'Precisa de internet', tipo: 'check' }, { k: 'caderno', t: 'Precisa de caderno ou computador', tipo: 'check' }, { k: 'leve', t: 'Pode ser depois das 22h', tipo: 'check' },
+    { k: 'de', t: 'Começa em (opcional)', tipo: 'date' }, { k: 'ate', t: 'Vai até (opcional)', tipo: 'date' }
+  ], p ? { ...p, net: p.net === 'sim', caderno: p.caderno === 'sim', leve: p.leve === 'sim' } : { min: 30, vezes: 3, peso: '2' }, o => {
+    const id = p?.id || uid(), sn = v => v ? 'sim' : '';
+    db.cfg['pri_' + id] = { ...o, id, net: sn(o.net), caderno: sn(o.caderno), leve: sn(o.leve) };
+  }, p ? () => { delete db.cfg['pri_' + p.id]; } : undefined);
+}
+function planoCaixa(d) {
+  if (!db.rotina.length) return '';
+  const l = prioridades().length ? planoSemana()[d] || [] : null, f = emFerias(d);
+  const titulo = `Meu plano ${d === hoje() ? 'de hoje' : 'do dia'} · ${f ? 'férias' : 'aulas'}`;
+  if (!l) return caixa(titulo, vazio('Diga o que é importante para você e o app sugere o que fazer em cada janela livre.') + `<div class="acts">${bt('+ Prioridade', () => prioridadeForm(), 'pri')}</div>`);
+  return caixa(titulo, (l.length ? l.map(s => linha(`${emHora(s.a)}–${emHora(s.b)} · ${esc(s.p.titulo)}<div class="small">${esc(s.p.dica || s.nome)}</div>`, 'Marcar', () => { marcarSugestao(s); commit(); toast('Marcado na agenda'); })).join('') : vazio('Nada a sugerir neste dia: aproveite para descansar.'))
+    + (l.length > 1 ? `<div class="acts">${bt('Marcar tudo', () => { l.forEach(marcarSugestao); commit(); toast('Dia marcado'); }, 'pri')}</div>` : ''));
+}
+const prioridadesCaixa = () => caixa('Minhas prioridades', (prioridades().sort((a, b) => (b.peso || 1) - (a.peso || 1)).map(p => linha(`${esc(p.titulo)}<div class="small">${p.min} min · ${p.vezes}x por semana${p.fase ? ' · ' + (p.fase === 'ferias' ? 'férias' : 'aulas') : ''}${p.ate ? ' · até ' + br(p.ate) : ''}</div>`, ic('editar'), () => prioridadeForm(p))).join('') || vazio('Nenhuma ainda.'))
+  + `<div class="acts">${bt('+ Prioridade', () => prioridadeForm(), 'pri')}${bt('Tempo máximo por dia', () => form('Tempo máximo sugerido por dia', [{ k: 'teto', t: 'Minutos', tipo: 'number', req: true }], { teto: db.cfg.teto || 180 }, o => { db.cfg.teto = o.teto || 180; }))}</div>`);
+
 /* a conta do dia: para onde vai o tempo e se sobra o bastante */
 function contaDoDia(d) {
   if (!db.rotina.length) return '';
@@ -206,9 +264,10 @@ function vSemana() {
   const plan = prox.reduce((a, d) => a + planejado(d), 0), livre = prox.reduce((a, d) => a + janelasDe(d).reduce((s, j) => s + j.min, 0), 0);
   const blocos = linhaDoDia(diaSem).filter(x => x.rot), jan = janelasDe(diaSem);
   return confirmarCaixa() + caixa('Próximos 7 dias', `<div class="chips">${prox.map(d => bt(`${d === hoje() ? 'Hoje' : DIAS[dow(d)].slice(0, 3)} ${d.slice(8)}`, () => { diaSem = d; render(); }, d === diaSem ? 'on' : '')).join('')}</div>` + linha('Estudo marcado', plan ? duracao(plan) : 'nada ainda') + linha('Tempo livre que ainda dá para usar', db.rotina.length ? duracao(livre) : '—'))
+    + planoCaixa(diaSem)
     + contaDoDia(diaSem)
     + caixa(`Quando dá para estudar · ${diaSem === hoje() ? 'hoje' : DIAS[dow(diaSem)].toLowerCase()}`, jan.length ? jan.map(cartaoJanela).join('') : vazio(db.rotina.length ? 'Nenhuma janela livre neste dia.' : 'Monte sua semana para ver as janelas.'))
     + caixa('Agenda do dia', (blocos.length ? blocos.map(x => linha(`${x.uso === 'estudo' ? '<span class="tag ok">estudo</span> ' : ''}${esc(x.titulo)}<div class="small">${x.hora}${x.fim ? '–' + x.fim : ''}${x.mudou ? ' · mudado neste dia' : ''}</div>`, ic('editar'), () => mudarBloco(x.id, diaSem))).join('') : vazio('Nenhum bloco neste dia.'))
       + db.rotina.filter(r => valeRot(r, diaSem) && r.exc?.[diaSem]?.off).map(r => linha(`<s>${esc(r.titulo)}</s><div class="small">cancelado neste dia</div>`, 'desfazer', () => { delete r.exc[diaSem]; commit(); })).join('')
-      + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}${bt('Montar minha semana', montarSemana)}</div><div class="acts">${bt('Este dia é diferente', () => perguntar(diaSem))}</div>`);
+      + `<div class="acts">${bt('+ Bloco', () => rotina(), 'pri')}${bt('Montar minha semana', montarSemana)}</div><div class="acts">${bt('Este dia é diferente', () => perguntar(diaSem))}</div>`) + prioridadesCaixa();
 }
