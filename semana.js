@@ -46,6 +46,14 @@ const emFerias = d => d >= '2026-12-09' && d <= '2027-12-31' && !LETIVO.some(([a
 const letivo = d => d.startsWith('2027') && !emFerias(d) && !semAulaFatec(d);
 const calendarioFatec = () => { const h = hoje(), t = LETIVO.find(([, b]) => b >= h), prox = [...Array(370)].map((_, i) => addDias(h, i)).filter(d => semAulaFatec(d) && !emFerias(d)).slice(0, 4); return caixa('Calendário Fatec 2027', (t ? linha(t[0] > h ? 'Aulas começam' : 'Aulas terminam', br(t[0] > h ? t[0] : t[1])) : '') + prox.map(d => linha(`${esc(semAulaFatec(d))}<div class="small">${br(d)}</div>`, 'sem aula')).join('')); };
 
+/* avaliações, apresentações e prazos de veterano: entram uma vez na contagem regressiva; se apagar, não voltam */
+const PRAZOS = [['01-11', 'Rematrícula de veteranos (até 17/01)'], ['02-22', 'Prazo: aproveitamento de estudos e acomodação de horário'], ['03-25', 'Prazo: aproveitamento de conhecimentos e experiências'], ['04-17', 'Prazo: desistir de disciplina'], ['05-10', 'Prazo: trancar matrícula'], ['05-20', 'Semana avaliativa (até 26/05)'], ['05-21', 'Prazo: entregar Projeto Interdisciplinar, estágio, AACC e TG'], ['05-31', 'Apresentação dos Projetos Interdisciplinares (até 05/06)'], ['06-17', 'Pedir revisão de média (até 19/06)'], ['06-25', 'Inscrição no exame final (até 26/06)'], ['06-29', 'Exames finais (até 05/07)'], ['07-12', 'Rematrícula de veteranos (até 18/07)'], ['08-09', 'Prazo: aproveitamento de estudos e acomodação de horário'], ['09-24', 'Prazo: aproveitamento de conhecimentos e experiências'], ['10-04', 'Prazo: desistir de disciplina'], ['10-26', 'Prazo: trancar matrícula'], ['11-05', 'Prazo: entregar Projeto Interdisciplinar, estágio, AACC e TG'], ['11-22', 'Semana avaliativa (até 27/11)'], ['11-29', 'Apresentação dos Projetos Interdisciplinares (até 04/12)'], ['12-07', 'Pedir revisão de média (até 09/12)'], ['12-15', 'Inscrição no exame final'], ['12-17', 'Exames finais (até 23/12)']];
+function prazosFatec() {
+  if (db.cfg.fatec2027) return;
+  PRAZOS.forEach(([d, t]) => { const id = 'fatec-2027-' + d; if (!db.datas.some(x => x.id === id)) db.datas.push({ id, titulo: 'Fatec: ' + t, data: '2027-' + d }); });
+  db.cfg.fatec2027 = 1; commit();
+}
+
 /* guardados em cfg para um aparelho com versão antiga não apagar na sincronização */
 const periodos = () => Object.keys(db.cfg).filter(k => k.startsWith('rec_')).map(k => db.cfg[k]);
 const periodo = (d, tipo) => periodos().find(r => r.tipo === tipo && r.de <= d && d <= (r.ate || r.de));

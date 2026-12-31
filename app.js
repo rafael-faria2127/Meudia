@@ -211,7 +211,7 @@ function vMais() {
     + caixa('Ajuda', `<details><summary>Como usar</summary><p>“Hoje” mostra o horário, as tarefas e os hábitos do dia. Em “Agenda” você muda a rotina. Toque em qualquer item para editar ou excluir.</p></details><details><summary>Minha semana e estudo</summary><p>Em “Estudo”, toque em “Montar minha semana” e informe os horários. O app mostra o tempo livre, o que cabe nele e permite marcar o estudo.</p><p>Em feriado e recesso a faculdade e a van saem sozinhas. O app pergunta sobre trabalho, aula e serviço extra em “Preciso confirmar com você”. Cadastre o recesso em “Agenda”.</p><p>Se algo mudar no dia, toque no bloco e escolha “Só” aquele dia ou “Toda semana”.</p></details><details><summary>Avisos no celular</summary><p>O app não avisa fechado. Na Agenda, exporte para o Calendário da Samsung, que toca os alarmes.</p></details><details><summary>Seus dados</summary><p>Ficam cifrados com sua senha. Faça backup todo mês.</p></details>`)
     + vAjustesBase() + '</div>';
 }
-function limpar() { dia = hoje(); setTimeout(registraFoco); Object.keys(db.cfg).filter(k => k.startsWith('agua_') && k.slice(5) < addDias(hoje(), -60)).forEach(k => delete db.cfg[k]); }
+function limpar() { dia = hoje(); setTimeout(registraFoco); setTimeout(prazosFatec); Object.keys(db.cfg).filter(k => k.startsWith('agua_') && k.slice(5) < addDias(hoje(), -60)).forEach(k => delete db.cfg[k]); }
 /* atualiza o "agora" a cada minuto */
 setInterval(() => { if (!locked && tab === 'hoje' && !$('#dlg').open) render(); }, 60000);
 iniciar({ id: 'meudia', nome: 'Ritmo', logo: 'ritmo', semana: true, colecoes: ['rotina', 'compromissos', 'tarefas', 'habitos', 'datas', 'notas', 'focos', 'atalhos', 'materias', 'listas', 'itens', 'metas'], fontes: [feriadosWeb], aoAbrir: limpar,
