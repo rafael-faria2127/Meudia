@@ -71,13 +71,13 @@ function cartaoTreino(d) {
 /* ---------- dieta ---------- */
 const MACROS = [['p', 'Proteína'], ['c', 'Carboidrato'], ['g', 'Gordura']];
 function cartaoDieta(d) {
-  const r = db.cfg.res_dieta, dia_ = lista_(r?.semana)[(dow(d) + 6) % 7];
+  const r = db.cfg.res_dieta, plano = lista_(r?.semana)[(dow(d) + 6) % 7], comido = r?.dias?.[d], dia_ = comido || plano;
   if (!dia_) return `<div class="bloco"><b>Dieta</b><p class="small">Abra o Prato neste aparelho uma vez para as calorias aparecerem aqui.</p>${abreApp('dieta', 'Abrir Prato')}</div>`;
   const alvo = Array.isArray(r.alvo) ? { k: r.alvo[0], p: r.alvo[1], c: r.alvo[2], g: r.alvo[3] } : null;
   const barra = (v, a) => a ? `<div class="bar"><i style="width:${Math.min(100, v / a * 100)}%"></i></div>` : '';
   const macros = `<div class="macros">${MACROS.map(([k, n]) => `<div><span class="small">${n}</span><b>${nn(dia_[k])} g</b>${alvo ? `<span class="small">meta ${nn(alvo[k])} g</span>` : ''}${barra(dia_[k], alvo?.[k])}</div>`).join('')}</div>`;
-  const ver = () => detalhe('Cardápio de hoje', lista_(dia_.ref).map(x => linha(`${esc(x.nome)}<div class="small">${esc(x.hora)} · P ${nn(x.p)} g · C ${nn(x.c)} g · G ${nn(x.g)} g</div>`, nn(x.k) + ' kcal')).join('') + atualizado(r) + abreApp('dieta', 'Abrir Prato'));
-  return `<div class="bloco"><span class="small">Dieta · cardápio de hoje</span><div class="kcal"><b>${dec(nn(dia_.k), 0)}</b> kcal${alvo ? ` <span class="small">de ${dec(nn(alvo.k), 0)} da meta</span>` : ''}</div>${barra(dia_.k, alvo?.k)}${macros}<div class="acts">${bt('Ver refeições', ver)}</div></div>`;
+  const ver = () => detalhe(comido ? 'O que comi hoje' : 'Cardápio de hoje', lista_(dia_.ref).map(x => linha(`${esc(x.nome)}<div class="small">${esc(x.hora)} · P ${nn(x.p)} g · C ${nn(x.c)} g · G ${nn(x.g)} g</div>`, nn(x.k) + ' kcal')).join('') + atualizado(r) + abreApp('dieta', 'Abrir Prato'));
+  return `<div class="bloco"><span class="small">Dieta · ${comido ? 'comido hoje' : 'cardápio de hoje' + (r.empresa && (dow(d) % 6) ? ', sem o almoço da empresa' : '')}</span><div class="kcal"><b>${dec(nn(dia_.k), 0)}</b> kcal${alvo ? ` <span class="small">de ${dec(nn(alvo.k), 0)} da meta</span>` : ''}</div>${barra(dia_.k, alvo?.k)}${macros}<div class="acts">${bt('Ver refeições', ver)}<a class="botao" href="${APPS.dieta}#registrar" target="_blank" rel="noopener">Registrar o que comi</a></div></div>`;
 }
 const corpoCaixa = d => caixa('Treino e dieta', cartaoTreino(d) + cartaoDieta(d));
 
