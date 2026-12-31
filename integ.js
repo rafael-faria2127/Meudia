@@ -1,7 +1,7 @@
 /* ---------- treino, dieta e metas dos outros apps ---------- */
 /* O Evolua e o Prato deixam um resumo neste aparelho (mesmo endereço). O Ritmo guarda uma cópia
    em cfg, que vai junto na sincronização e no backup. As metas do Rumo são lidas com a senha. */
-const APPS = { treino: 'https://rafael-faria2127.github.io/treino/', dieta: 'https://rafael-faria2127.github.io/dieta/', rumo: 'https://rafael-faria2127.github.io/rumo/' };
+const APPS = { treino: 'https://rafael-faria2127.github.io/evolua/', dieta: 'https://rafael-faria2127.github.io/prato/', rumo: 'https://rafael-faria2127.github.io/rumo/' };
 const nn = v => Number.isFinite(+v) ? Math.round(+v) : 0;
 const lista_ = v => Array.isArray(v) ? v : [];
 const semT = o => { const { t, ...r } = o || {}; return JSON.stringify(r); };
