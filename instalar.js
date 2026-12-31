@@ -2,6 +2,7 @@
 (() => {
   if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
   let convite = null, fechado = false;
+  try { fechado = !!localStorage.getItem('instalar_fechado'); } catch (e) { }
   const caixa = document.createElement('div');
   caixa.id = 'instalar';
   caixa.style.cssText = 'position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;gap:4px;background:#fff;border-radius:28px;padding:4px;box-shadow:0 6px 20px rgba(0,0,0,.35)';
@@ -16,7 +17,7 @@
     const c = convite; convite = null; c.prompt();
     if ((await c.userChoice).outcome === 'accepted') caixa.remove();
   });
-  botao('×', 'Fechar', 'color:#111827;font-size:22px', () => { fechado = true; caixa.remove(); });
+  botao('×', 'Fechar', 'color:#111827;font-size:22px', () => { fechado = true; try { localStorage.setItem('instalar_fechado', '1'); } catch (e) { } caixa.remove(); });
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); convite = e; if (!fechado) document.body.append(caixa); });
   addEventListener('appinstalled', () => caixa.remove());
   addEventListener('load', () => { if (!fechado) document.body.append(caixa); });

@@ -10,7 +10,14 @@
     const b = base || blank(), esc = (o, m, t) => igual(m ?? null, o ?? null) ? t : m, out = blank();
     CFG.colecoes.forEach(c => {
       const map = l => new Map((l || []).map(x => [x.id, x])), o = map(b[c]), m = map(meu[c]), t = map(nuvem[c]);
-      out[c] = [...new Set([...m.keys(), ...t.keys()])].map(id => esc(o.get(id), m.get(id), t.get(id))).filter(Boolean);
+      out[c] = [...new Set([...m.keys(), ...t.keys()])].map(id => {
+        const ob = o.get(id), eu = m.get(id), la = t.get(id), r = esc(ob, eu, la);
+        if (!r || !eu || !la) return r;
+        const junto = { ...r };
+        if (eu.feitos || la.feitos) junto.feitos = [...new Set([...(eu.feitos || []), ...(la.feitos || [])])].filter(d => { const antes = ob?.feitos?.includes(d); return antes ? eu.feitos?.includes(d) && la.feitos?.includes(d) : true; }).sort();
+        if (eu.exc || la.exc) { const x = {}; new Set([...Object.keys(eu.exc || {}), ...Object.keys(la.exc || {})]).forEach(d => { const v = esc(ob?.exc?.[d], eu.exc?.[d], la.exc?.[d]); if (v !== undefined) x[d] = v; }); junto.exc = x; }
+        return junto;
+      }).filter(Boolean);
     });
     const o = b.cfg || {}, m = meu.cfg || {}, t = nuvem.cfg || {};
     new Set([...Object.keys(m), ...Object.keys(t)]).forEach(k => { const v = esc(o[k], m[k], t[k]); if (v !== undefined) out.cfg[k] = v; });

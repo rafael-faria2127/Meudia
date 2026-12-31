@@ -117,3 +117,38 @@ dialog h2{font-size:18px}
 
 .janela{padding:12px 0;border-bottom:1px solid var(--line)}.janela:last-child{border:0}.janela p{margin:6px 0 8px;font-size:14px}.janela .acts button{min-height:48px}
 .acts.bkp button{flex:1 1 40%}.acts.bkp button:last-child{flex-basis:100%}
+
+/* ---------- v19: Material 3, linha do tempo, anel e cartões ---------- */
+:root:not([data-theme=dark]){--bg:#f6f7fc;--card:#fff;--high:#eef1fa;--line:#dfe3ee;--soft:#dbe4ff;--onsoft:#0a2a6b;--sombra:0 1px 3px rgba(20,30,70,.08)}
+[data-theme=dark]{--bg:#10141d;--card:#1a1f2c;--high:#242a3a;--line:#333b4f;--soft:#24407e;--onsoft:#dbe4ff;--pri:#adc4ff;--on:#0a2a6b}
+h1{font-size:28px;line-height:36px}h2{font-size:16px}
+.box{border:0;border-radius:20px}
+button{border-radius:999px}button.row{border-radius:0}.quick button{border-radius:20px}
+input,select,textarea{background:var(--high);border-color:var(--line)}
+.bar{height:8px;border-radius:999px}.bar i{border-radius:999px}.chart i{background:var(--pri)}
+[data-theme=dark] button.pri{box-shadow:none}
+.hero{border-radius:28px}
+.hero.hoje{display:flex;gap:14px;align-items:center}.hero.hoje .txt{flex:1;min-width:0;overflow-wrap:anywhere}.hero.hoje big{font-size:28px}
+.anel{--p:0;width:76px;height:76px;flex:none;border-radius:50%;display:grid;place-items:center;position:relative;background:conic-gradient(var(--pri) calc(var(--p)*1%),var(--line) 0)}
+.anel::before{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--card)}.anel b{position:relative;font-size:16px;color:var(--ink)}
+.hero .anel{background:conic-gradient(#adc4ff calc(var(--p)*1%),rgba(255,255,255,.18) 0)}.hero .anel::before{background:#12264f}.hero .anel b{color:#fff}
+.lado{display:flex;gap:14px;align-items:center;margin-bottom:8px}
+.tl .item{display:flex;gap:10px;align-items:stretch;position:relative}
+.tl .quando{width:44px;flex:none;font-weight:700;font-size:13px;padding-top:12px;text-align:right}.tl .quando small{display:block;font-weight:500;color:var(--mute);font-size:11.5px}
+.tl .item>button.row{flex:1;min-width:0;border:0;border-left:3px solid var(--line);padding:11px 8px 11px 12px}
+.tl .item.estudo>button.row{border-left-color:var(--pri)}.tl .item.livre>button.row{border-left-color:var(--ok)}
+.tl .item.agora>button.row{background:var(--soft);color:var(--onsoft);border-left-color:var(--pri);border-radius:0 12px 12px 0}.tl .item.agora .small{color:var(--onsoft)}
+.tl .item.passou .quando,.tl .item.passou>button.row{opacity:.62}
+.tl .fiz{flex:none;align-self:center;min-width:56px;padding:0 12px}.tl .fiz.on{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.bloco{padding:4px 0}.bloco+.bloco,button.row+.bloco,.bloco+button.row{border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.kcal{font-size:15px}.kcal b{font-size:30px;letter-spacing:-.02em}
+.macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.macros>div{background:var(--high);border-radius:14px;padding:10px;min-width:0}.macros b{display:block;font-size:17px}.macros span{display:block}
+a.botao{flex:1;display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:999px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600}
+.hora{display:grid;grid-template-columns:104px minmax(0,1fr) 36px;gap:8px;align-items:center;min-height:28px;font-size:13px}.hora b{text-align:right}
+input[type=checkbox]{width:24px;height:24px;min-height:24px;margin:10px 4px}
+#lock:not([hidden])~#instalar,body:has(#lock:not([hidden])) #instalar{display:none!important}
+.chips[id^=f_]{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;overflow:visible}.chips[id^=f_] label.ck{flex-direction:column;gap:2px;margin:0;font-size:12px;justify-content:center}
+.sete{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0}.sete button{padding:4px 0;border-radius:14px;font-size:11px;display:flex;flex-direction:column;align-items:center;min-height:52px}.sete b{font-size:15px}.sete button.on{background:var(--pri);border-color:var(--pri);color:var(--on)}.sete button.hj{border:2px solid var(--pri)}
+dialog form>.acts:last-child{position:sticky;bottom:-20px;background:var(--card);padding:10px 0;margin-bottom:-10px}
+.cal button{display:flex;flex-direction:column;align-items:center;justify-content:center}
+#err:empty{display:none}

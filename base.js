@@ -189,7 +189,7 @@ function importar(o) {
     else db = Object.assign(blank(), o);
     commit(); toast('Dados importados');
   };
-  if (CFG.colecoes.every(c => !db[c].length)) return aplicar('trocar');
+  if (CFG.colecoes.every(c => db[c].every(x => String(x.id).startsWith('fatec-')))) return aplicar('trocar');
   form('Como importar?', [{ k: 'm', t: 'Já existem dados neste app', tipo: 'select', op: [['juntar', 'Juntar com o que já tenho'], ['trocar', 'Apagar o atual e usar o arquivo']] }], {}, v => { setTimeout(() => aplicar(v.m)); });
 }
 async function importarArquivo(file) {
@@ -238,9 +238,11 @@ function render() {
   if (locked) return;
   const t = db.cfg.tema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   document.documentElement.dataset.theme = t;
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = t === 'dark' ? '#10141d' : '#f6f7fc';
   acoes = [];
   const p = CFG.telas.find(x => x.id === tab) || CFG.telas[0];
   $('#app').innerHTML = `<div class="top"><h1>${p.titulo || p.nome}</h1>${SEGURO ? bt(ic('cadeado') + '<span class="sr">Bloquear</span>', bloquear, 'icone') : ''}</div>` + p.ver();
+  document.querySelectorAll('.chips button.on').forEach(b => { if (b.parentNode.scrollWidth > b.parentNode.clientWidth) b.parentNode.scrollLeft = b.offsetLeft - b.parentNode.offsetLeft - 100; });
   $('#nav').innerHTML = `<strong>${CFG.nome}</strong>` + CFG.telas.map(x => bt(`<span>${ic(x.icone)}</span>${x.nome}`, () => ir(x.id), x.id === p.id ? 'on' : '')).join('');
 }
 const ir = id => { tab = id; render(); scrollTo(0, 0); };

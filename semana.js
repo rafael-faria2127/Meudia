@@ -182,7 +182,7 @@ function melhorHora() {
   return `<div class="hero">Melhor hora para estudar hoje<big>${emHora(m.a)} · ${duracao(m.min)}</big><div class="small">${esc(m.nome)}, ${condicao(m)}. ${oQueFazer(m)}</div></div>`;
 }
 /* aviso para baixar material antes de um período sem internet */
-const avisoSemRede = () => { const j = janelasDe(hoje()).find(x => !x.net && x.a > agoraMin()); return j ? `<p class="small warn">Às ${emHora(j.a)} você fica sem internet: antes disso, abra o Aprova e salve o que for usar.</p>` : ''; };
+const avisoSemRede = () => { const j = janelasDe(hoje()).find(x => !x.net && x.a > agoraMin()); return j ? `<p class="small warn wide">Às ${emHora(j.a)} você fica sem internet: antes disso, abra o Aprova e salve o que for usar.</p>` : ''; };
 const estudoHoje = () => { if (!db.rotina.length) return ''; const l = janelasDe(hoje()); return caixa('Tempo para estudar', (l.length ? l.slice(0, 3).map(j => linha(`${emHora(j.a)}–${emHora(j.b)} · ${duracao(j.min)}<div class="small">${esc(j.nome)} · ${condicao(j)}</div>`, selo(j)[0])).join('') : vazio('Nenhuma janela livre no resto do dia.')) + avisoSemRede() + `<div class="acts">${bt('Ver minha semana', () => ir('foco'))}</div>`); };
 
 /* ---------- plano sugerido: o que fazer em cada janela ---------- */
